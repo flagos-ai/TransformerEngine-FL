@@ -1,3 +1,4 @@
+import importlib
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -37,7 +38,10 @@ from transformer_engine.plugin.core.backends.flagos.impl.fused_adam import (
 @pytest.fixture(autouse=True)
 def mock_fused_adam_module_flag_gems(monkeypatch):
     """Use the CPU mock even if fused_adam was imported before this test module."""
-    monkeypatch.setattr(sys.modules[multi_tensor_adam_fl.__module__], "flag_gems", mock_flag_gems)
+    module = importlib.import_module(
+        "transformer_engine.plugin.core.backends.flagos.impl.fused_adam"
+    )
+    monkeypatch.setattr(module, "flag_gems", mock_flag_gems)
 
 
 # ==============================================================================

@@ -11,8 +11,24 @@ def _noop(*args, **kwargs):
     return None
 
 
-# Patches: (parent_object, attribute_name, replacement_callable)
-_PATCH_CALLS: list[tuple[object, str, Callable[..., object]]] = [
+def _musa_lazy_init() -> None:
+    init = getattr(torch.musa, "_lazy_init", None)
+    if init is None:
+        init = torch.musa.init
+    init()
+
+
+def _musa_lazy_call(callback: Callable[[], None], **kwargs) -> None:
+    lazy_call = getattr(torch.musa, "_lazy_call", None)
+    if lazy_call is not None:
+        lazy_call(callback, **kwargs)
+    else:
+        _musa_lazy_init()
+        callback()
+
+
+# Patches: (parent_object, attribute_name, replacement_value)
+_PATCH_CALLS: list[tuple[object, str, object]] = [
     # We do not recommend replace is_available, due to its device-related behavior.
     # (torch.cuda, "is_available", torch.musa.is_available),
     (torch.cuda, "get_device_properties", torch.musa.get_device_properties),
@@ -20,6 +36,10 @@ _PATCH_CALLS: list[tuple[object, str, Callable[..., object]]] = [
     (torch.cuda, "current_device", torch.musa.current_device),
     (torch.cuda, "synchronize", torch.musa.synchronize),
     (torch.cuda, "is_current_stream_capturing", torch.musa.is_current_stream_capturing),
+    (torch.cuda, "default_generators", torch.musa.default_generators),
+    (torch.cuda, "_lazy_init", _musa_lazy_init),
+    (torch.cuda, "_lazy_call", _musa_lazy_call),
+    (torch.cuda, "manual_seed", torch.musa.manual_seed),
     # TODO: Add NVTX patches for MUSA.
     # NVTX is CUDA-specific; make it a no-op on MUSA.
     (torch.cuda.nvtx, "range_push", _noop),

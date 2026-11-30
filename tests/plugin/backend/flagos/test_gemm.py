@@ -1,3 +1,4 @@
+import importlib
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -45,7 +46,8 @@ from transformer_engine.plugin.core.backends.flagos.impl.gemm import (
 @pytest.fixture(autouse=True)
 def mock_gemm_module_flag_gems(monkeypatch):
     """Use the mock even when the GEMM module was imported before this test file."""
-    monkeypatch.setattr(sys.modules[generic_gemm_fl.__module__], "flag_gems", mock_flag_gems)
+    module = importlib.import_module("transformer_engine.plugin.core.backends.flagos.impl.gemm")
+    monkeypatch.setattr(module, "flag_gems", mock_flag_gems)
 
 
 # ==============================================================================
