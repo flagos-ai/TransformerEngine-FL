@@ -28,7 +28,9 @@ retry_command() {
 }
 
 detect_platform() {
-    if command -v nvidia-smi &>/dev/null; then
+    if command -v ppu-smi &>/dev/null; then
+        echo ppu
+    elif command -v nvidia-smi &>/dev/null; then
         echo cuda
     elif command -v mx-smi &>/dev/null || [ -d /opt/maca ]; then
         echo metax
@@ -43,13 +45,14 @@ detect_platform() {
 : "${TE_PATH:=$(cd -- "${SCRIPT_DIR}/../.." && pwd)}"
 : "${MCORE_PATH:=/workspace/Megatron-LM-FL}"
 : "${MCORE_REPO_URL:=https://github.com/flagos-ai/Megatron-LM-FL.git}"
-: "${MCORE_REF:=175ae90ec92a9e6fea2d74ccd24d6a1835d3ae82}"
+: "${MCORE_REF:=main}"
 : "${MCORE_ENTRYPOINT:=${MCORE_PATH}/pretrain_gpt.py}"
 : "${MCORE_USE_CUDA_ENV_DEFAULTS:=1}"
 : "${OUTPUT_DIR:=${TE_PATH}/qa/L1_pytorch_mcore_integration/output}"
 : "${DATA_CACHE_PATH:=/tmp/data_cache}"
 : "${PLATFORM:=$(detect_platform)}"
-: "${TE_FL_PREFER:=vendor}"
+: "${TE_FL_PREFER:=flagos}"
+: "${MCORE_FP8_MODE:=auto}"
 
 : "${DISTRIBUTED_BACKEND:=nccl}"
 if [ "${PLATFORM}" = "ascend" ]; then
@@ -80,21 +83,31 @@ export MICRO_BATCH_SIZE GLOBAL_BATCH_SIZE ENABLE_DIAGNOSTICS
 if [ "${MCORE_USE_CUDA_ENV_DEFAULTS}" = "1" ] && [ -n "${CUDA_DEVICE_MAX_CONNECTIONS:-}" ]; then
     export CUDA_DEVICE_MAX_CONNECTIONS
 fi
-if [ "${MCORE_USE_CUDA_ENV_DEFAULTS}" = "1" ] && [ -n "${CUBLAS_WORKSPACE_CONFIG:-}" ]; then
+if [ -n "${CUBLAS_WORKSPACE_CONFIG:-}" ]; then
     export CUBLAS_WORKSPACE_CONFIG
 fi
 
 # Check whether FP8 is supported
 WITH_FP8=
-if command -v nvidia-smi &>/dev/null; then
-    DEVICE_ARCH=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | head -n 1 | sed 's/[^0-9]//g')
-    if [[ ${DEVICE_ARCH} -ge 89 ]]; then
-        WITH_FP8=1
-    fi
-elif command -v mx-smi &>/dev/null; then
-    # Metax hardware does not support FP8; leave WITH_FP8 unset
-    :
-fi
+case "${MCORE_FP8_MODE}" in
+    off) ;;
+    on) WITH_FP8=1 ;;
+    auto)
+        if [ "${PLATFORM}" = "cuda" ] && command -v nvidia-smi &>/dev/null; then
+            # Consume the full command output so pipefail does not turn an
+            # early reader exit into a false nvidia-smi failure.
+            DEVICE_ARCH=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader \
+                | sed -n '1{s/[^0-9]//gp;}')
+            if [[ ${DEVICE_ARCH} -ge 89 ]]; then
+                WITH_FP8=1
+            fi
+        fi
+        ;;
+    *)
+        echo "MCORE_FP8_MODE must be one of auto, on, or off: ${MCORE_FP8_MODE}" >&2
+        exit 2
+        ;;
+esac
 
 # Download or sync Megatron-LM-FL to the requested repo/ref.
 if [ ! -d "${MCORE_PATH}" ]; then
@@ -108,7 +121,9 @@ fi
 if [ -d "${MCORE_PATH}/.git" ]; then
     git -C "${MCORE_PATH}" remote set-url origin "${MCORE_REPO_URL}"
     retry_command 3 5 git -C "${MCORE_PATH}" fetch --depth 1 origin "${MCORE_REF}"
-    git -C "${MCORE_PATH}" checkout --detach --force "FETCH_HEAD"
+    # Partial-clone checkout may fetch missing blobs from the promisor remote.
+    # Retry this network operation as well as the explicit clone/fetch above.
+    retry_command 3 5 git -C "${MCORE_PATH}" checkout --detach --force "FETCH_HEAD"
 else
     echo "Megatron-LM-FL checkout is not a Git repository: ${MCORE_PATH}" >&2
     exit 1
@@ -122,6 +137,13 @@ if [ -n "${MCORE_PREPARE_SCRIPT:-}" ]; then
     python3 "${MCORE_PREPARE_SCRIPT}" "${MCORE_PATH}"
 fi
 
+# Ensure the checked-out Megatron-LM-FL precedes any preinstalled megatron
+# package in Python's import path (including image-level startup hooks).
+case ":${PYTHONPATH:-}:" in
+    ":${MCORE_PATH}:"*) ;;
+    *) export PYTHONPATH="${MCORE_PATH}${PYTHONPATH:+:${PYTHONPATH}}" ;;
+esac
+
 # Megatron-LM-FL tokenizer imports happen at module import time, so direct
 # source execution needs these Python deps available before pretrain_gpt.py
 # starts.
@@ -134,8 +156,7 @@ PY
 
 # Megatron's mock dataset requires its pybind11 helper extension. Source-only
 # checkouts do not provide the compiled module.
-if ! PYTHONPATH="${MCORE_PATH}:${PYTHONPATH:-}" python3 -c \
-    "import megatron.core.datasets.helpers_cpp" 2>/dev/null; then
+if ! python3 -c "import megatron.core.datasets.helpers_cpp" 2>/dev/null; then
     (cd "${MCORE_PATH}" && python3 setup.py build_ext --inplace)
 fi
 
@@ -153,6 +174,7 @@ echo "Using Megatron-LM-FL ref: ${MCORE_REF}"
 git -C "${MCORE_PATH}" rev-parse --short HEAD
 echo "Platform: ${PLATFORM}"
 echo "Distributed backend: ${DISTRIBUTED_BACKEND}"
+echo "FP8 mode: ${MCORE_FP8_MODE}"
 if [ -n "${WITH_FP8}" ]; then
     echo "FP8 enabled: yes"
 else
@@ -167,7 +189,7 @@ if [ "${MCORE_USE_CUDA_ENV_DEFAULTS}" = "1" ] && [ -n "${CUDA_DEVICE_MAX_CONNECT
     DEVICE_ENV="${DEVICE_ENV}
 CUDA_DEVICE_MAX_CONNECTIONS=${CUDA_DEVICE_MAX_CONNECTIONS}"
 fi
-if [ "${MCORE_USE_CUDA_ENV_DEFAULTS}" = "1" ] && [ -n "${CUBLAS_WORKSPACE_CONFIG:-}" ]; then
+if [ -n "${CUBLAS_WORKSPACE_CONFIG:-}" ]; then
     DEVICE_ENV="${DEVICE_ENV}
 CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG}"
 fi

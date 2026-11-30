@@ -4,19 +4,6 @@ set -euo pipefail
 
 WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
 
-export PLATFORM="${PLATFORM:-kunlunxin}"
-export TE_FL_SKIP_CUDA="${TE_FL_SKIP_CUDA:-1}"
-export SKIP_CUDA_BUILD="${SKIP_CUDA_BUILD:-1}"
-export NVTE_WITH_CUDA="${NVTE_WITH_CUDA:-0}"
-export NVTE_WITH_MACA="${NVTE_WITH_MACA:-0}"
-export TE_WITH_NCCL="${TE_WITH_NCCL:-0}"
-export NVTE_FRAMEWORK="${NVTE_FRAMEWORK:-pytorch}"
-export TE_FL_PREFER="${TE_FL_PREFER:-vendor}"
-export DISTRIBUTED_BACKEND="${DISTRIBUTED_BACKEND:-nccl}"
-export NVTE_FLASH_ATTN="${NVTE_FLASH_ATTN:-0}"
-export NVTE_FUSED_ATTN="${NVTE_FUSED_ATTN:-0}"
-export NVTE_UNFUSED_ATTN="${NVTE_UNFUSED_ATTN:-1}"
-
 echo "===== Activate KunlunXin Python environment ====="
 if [ -f /root/miniconda/etc/profile.d/conda.sh ]; then
     source /root/miniconda/etc/profile.d/conda.sh
@@ -30,6 +17,8 @@ elif [ -f /opt/miniconda3/etc/profile.d/conda.sh ]; then
 else
     echo "WARNING: No supported conda installation found; using current environment"
 fi
+
+source "$WORKSPACE/tests/plugin/backend/kunlun/set_env.sh"
 
 echo "===== Configure KunlunXin runtime ====="
 if [ -n "${XPU_HOME:-}" ] && [ -d "${XPU_HOME}/lib" ]; then
@@ -97,12 +86,10 @@ backend = KunLunXinBackend()
 if not backend.is_available():
     raise SystemExit("vendor.kunlunxin backend is not available")
 
+# The dispatch order is flagos -> vendor -> reference on every platform, so the
+# selected implementation depends on what FlagOS registers. Record it instead of
+# pinning one: vendor.kunlunxin availability is already asserted above.
 selected_impl = get_default_manager().get_selected_impl_id("generic_gemm")
-if selected_impl != "vendor.kunlunxin":
-    raise SystemExit(
-        "generic_gemm did not select vendor.kunlunxin; selected "
-        + repr(selected_impl)
-    )
 
 print("transformer_engine_klx_torch:", transformer_engine_klx_torch.__file__)
 print("vendor.kunlunxin backend is available")
