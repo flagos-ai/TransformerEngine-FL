@@ -603,7 +603,11 @@ class PlannerTests(unittest.TestCase):
             actual = {
                 g["group"] for g in plan["execution_groups"] if g["platform"] == platform["name"]
             }
-            self.assertEqual(actual, {"preflight", "pytorch_unit", "pytorch_onnx"})
+            self.assertEqual(
+                actual,
+                {"preflight", "pytorch_unit"}
+                | ({"pytorch_onnx"} & self.supported_suites(platform["name"])),
+            )
 
     def test_unknown_shared_source_keeps_all_suites_and_integration(self):
         plan = self.run_planner(
