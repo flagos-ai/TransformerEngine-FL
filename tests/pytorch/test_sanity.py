@@ -35,6 +35,7 @@ from transformer_engine.pytorch import (
     is_bf16_available,
 )
 from transformer_engine.common import recipe
+from transformer_engine import te_device_type
 from transformer_engine.pytorch.cpp_extensions import general_gemm
 from transformer_engine.pytorch.tensor.utils import replace_raw_data
 from utils import ModelConfig, recipe_id, skip_unsupported_backward_override
@@ -1168,7 +1169,7 @@ def test_sanity_checkpointing_on_callables():
             return grad_output
 
     module = MyFunction.apply
-    inp = torch.randn(10, 10, device="cuda", requires_grad=True)
+    inp = torch.randn(10, 10, device=te_device_type(), requires_grad=True)
 
     out_checkpoint = checkpoint(module, inp)
     out_checkpoint.sum().backward()

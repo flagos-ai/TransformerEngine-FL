@@ -1,6 +1,7 @@
 # Copyright (c) 2025, BAAI. All rights reserved.
 #
 # See LICENSE for license information.
+import math
 import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -279,7 +280,12 @@ class MUSABackend(TEFLBackendBase):
 
     def geglu(self, input: torch.Tensor, quantizer: Any) -> Any:
         tex = self._get_tex()
-        return tex.geglu(input, quantizer)
+        # The legacy MUSA kernel requires a matrix. Keep quantized shapes intact.
+        if quantizer is not None or input.ndim in (0, 2):
+            return tex.geglu(input, quantizer)
+        matrix = input.reshape(math.prod(input.shape[:-1]), input.shape[-1])
+        output = tex.geglu(matrix, None)
+        return output.reshape(*input.shape[:-1], output.shape[-1])
 
     def qgelu(self, input: torch.Tensor, quantizer: Any) -> Any:
         tex = self._get_tex()
@@ -296,7 +302,12 @@ class MUSABackend(TEFLBackendBase):
 
     def reglu(self, input: torch.Tensor, quantizer: Any) -> Any:
         tex = self._get_tex()
-        return tex.reglu(input, quantizer)
+        # The legacy MUSA kernel requires a matrix. Keep quantized shapes intact.
+        if quantizer is not None or input.ndim in (0, 2):
+            return tex.reglu(input, quantizer)
+        matrix = input.reshape(math.prod(input.shape[:-1]), input.shape[-1])
+        output = tex.reglu(matrix, None)
+        return output.reshape(*input.shape[:-1], output.shape[-1])
 
     def srelu(self, input: torch.Tensor, quantizer: Any) -> Any:
         tex = self._get_tex()
