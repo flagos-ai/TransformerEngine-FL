@@ -5,10 +5,14 @@
 CI 配置使用的镜像名为：
 
 ```text
-harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-cann9.0.0-ci-20261201
+harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-ci-20261201
 ```
 
-这是本次构建的目标标签；修改 `ci_image` 不代表已向 Harbor 发布。切换线上 CI 前须确认该标签已发布并可拉取。
+该标签已于 2026 年 12 月 1 日推送到 Harbor。发布后的 manifest digest 为：
+
+```text
+sha256:58ebc78d33f5ccdd3cb04e9973440b176943d2d3b7e910a877fc413ec03535ec
+```
 
 ## Runtime 基线与内置内容
 
@@ -98,7 +102,7 @@ Dockerfile 使用带 `#sha256=` 的下载地址，由 pip 校验 wheel。包版�
 
 ```bash
 docker build --target ci -f docker/ascend/Dockerfile \
-  -t harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-cann9.0.0-ci-20261201 .
+  -t harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-ci-20261201 .
 ```
 
 有代理时可额外传入 `--build-arg HTTP_PROXY --build-arg HTTPS_PROXY`，读取已导出的环境变量，不要把凭据写入 Dockerfile。此文件专用于 CI 环境，不再提供旧版 `release` / `dev` 目标。
@@ -107,7 +111,7 @@ docker build --target ci -f docker/ascend/Dockerfile \
 
 ```bash
 docker run --rm \
-  harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-cann9.0.0-ci-20261201 \
+  harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-ci-20261201 \
   bash -c 'python3-config --extension-suffix; python -c "import triton; print(triton.__version__, triton.__file__)"'
 ```
 
