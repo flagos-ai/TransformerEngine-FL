@@ -1301,10 +1301,14 @@ class PlannerTests(unittest.TestCase):
             (g["platform"], g["group"]): g["resources"]["timeout_minutes"]
             for g in plan["execution_groups"]
         }
-        for name in UNIT_SUITES:
-            self.assertEqual(timeouts[("musa", name)], 120)
-            self.assertEqual(timeouts[("cuda", name)], 240)
-            self.assertEqual(timeouts[("ascend", name)], 90)
+        for platform, expected_timeout in (("musa", 120), ("cuda", 240), ("ascend", 90)):
+            supported_suites = self.supported_suites(platform)
+            for name in UNIT_SUITES:
+                with self.subTest(platform=platform, suite=name):
+                    if name in supported_suites:
+                        self.assertEqual(timeouts[(platform, name)], expected_timeout)
+                    else:
+                        self.assertNotIn((platform, name), timeouts)
 
     def test_action_and_diff_work_from_another_directory(self):
         action = yaml.safe_load((ROOT / ".github/actions/flagcicd-plan/action.yml").read_text())
