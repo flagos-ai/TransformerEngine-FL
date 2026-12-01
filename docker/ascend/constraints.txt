@@ -1,9 +1,0 @@
-# Preserve the tested runtime's framework and compiler stack during CI installs.
-torch==2.10.0+cpu
-torch-npu==2.10.0
-torchaudio==2.10.0+cpu
-torchvision==0.25.0+cpu
-numpy==1.26.4
-flag-gems==5.4.0
-flagcx==0.14.0+cann9.0.0.910c
-flagtree==0.7.0+ascend3.5
