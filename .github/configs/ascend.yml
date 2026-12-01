@@ -217,14 +217,14 @@ ignored_tests:
       - 'tests/pytorch/test_permutation.py::test_chunk_permutation'
       # Triton sees both NPUDriver and CudaDriver as active.
       # Restore after the Ascend driver is selected and these cases pass.
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_float32_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::test_non_contiguous_transposed_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_float32_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
+      - 'tests/pytorch/test_cross_entropy.py::test_non_contiguous_transposed_input'
       # No fused attention backend accepts the offload test inputs.
       # Restore when the matching NPU attention path is available.
       - 'tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[multihead_attention-None]'

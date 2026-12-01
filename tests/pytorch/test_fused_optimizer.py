@@ -9,6 +9,7 @@ import pytest
 import torch
 from torch import nn
 import transformer_engine.pytorch as te
+from transformer_engine import te_device_type, te_platform
 from transformer_engine.common.recipe import DelayedScaling, MXFP8BlockScaling, Float8BlockScaling
 from transformer_engine.pytorch import MultiheadAttention, quantized_model_init, is_bf16_available
 from transformer_engine.pytorch import QuantizedTensor
@@ -835,8 +836,9 @@ class TestAdamTest:
     def setup_method(self, *, seed: int = 0) -> None:
         torch.manual_seed(seed)
 
-        self.model = Model().cuda()
-        self.model_ = Model().cuda()
+        device = te_device_type()
+        self.model = Model().to(device)
+        self.model_ = Model().to(device)
         self.model_.load_state_dict(copy.deepcopy(self.model.state_dict()))
 
         self.lr = 0.00001
@@ -1056,11 +1058,13 @@ class TestAdamTest:
         import gc
 
         gc.collect()
-        torch.cuda.empty_cache()
-        if torch.cuda.memory.mem_get_info()[0] < 60 * 1024**3:
+        platform = te_platform()
+        platform.empty_cache()
+        if platform.mem_get_info()[0] < 60 * 1024**3:
             pytest.skip("Insufficient available memory")
-        t = torch.zeros(2359332864, dtype=torch.half, device="cuda")
-        t2 = torch.zeros(2359332864, dtype=torch.half, device="cuda")
+        device = te_device_type()
+        t = torch.zeros(2359332864, dtype=torch.half, device=device)
+        t2 = torch.zeros(2359332864, dtype=torch.half, device=device)
         grad = torch.randn_like(t)
         t.grad = grad
         t2.grad = grad
@@ -1070,4 +1074,4 @@ class TestAdamTest:
         optimizer.step()
         optimizer2 = torch.optim.Adam(params2, lr=self.lr)
         torch.testing.assert_close(t, t2)
-        torch.cuda.synchronize()
+        platform.synchronize()

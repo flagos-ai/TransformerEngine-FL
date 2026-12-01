@@ -100,6 +100,9 @@ ignored_tests:
   - tests/plugin/backend/flagos/test_optimizer_numerical.py::test_multi_tensor_adam_matches_formula
   # Hygon DCU launch limit: num_warps=32 exceeds the device thread limit.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_cross_entropy_forward_and_backward_match_native_exactly
+  # Distributed cross entropy requests 2048 threads on BW1000 (limit 1024).
+  # Restore after the Triton launch size is adapted to the device.
+  - tests/pytorch/distributed/test_parallel_cross_entropy.py
   # FlagTree/FlagTune: compiled graph tracing currently produces an invalid grid.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_dispatch_entry_does_not_shrink_the_compiled_graph
   # The nvdlfw-inspect feature registry is not adapted to DTK and the
@@ -353,11 +356,11 @@ ignored_tests:
       # PR #211 reproduced the same scale mismatch for six more parameter sets.
       # Parallel cross-entropy requests 2048 threads; BW1000 permits 1024.
       # Restore when the kernel launches within the limit and the cases pass.
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_float32_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input'
-      - 'tests/pytorch/test_parallel_cross_entropy.py::test_non_contiguous_transposed_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_float32_input'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss'
+      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input'
+      - 'tests/pytorch/test_cross_entropy.py::test_non_contiguous_transposed_input'

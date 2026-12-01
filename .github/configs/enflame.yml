@@ -100,6 +100,9 @@ ignored_tests:
   # legalized, so kernels using tl.atomic_add fail to compile (cross entropy),
   # hang while compiling (grouped dbias) or crash (mHC). Restore when atomics compile.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_cross_entropy_forward_and_backward_match_native_exactly
+  # Distributed cross entropy uses a 64-bit type unsupported by GCU300 kernels.
+  # Restore after the Triton kernel uses supported types on this backend.
+  - tests/pytorch/distributed/test_parallel_cross_entropy.py
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_grouped_dbias_functions_match_native_exactly
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
   - jobs: [pytorch_unit]
@@ -147,14 +150,14 @@ ignored_tests:
       - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear
       - tests/pytorch/test_multi_tensor.py
       - tests/pytorch/test_numerics.py
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_float32_input
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss
-      - tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input
-      - tests/pytorch/test_parallel_cross_entropy.py::test_non_contiguous_transposed_input
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_float32_input
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss
+      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input
+      - tests/pytorch/test_cross_entropy.py::test_non_contiguous_transposed_input
       - tests/pytorch/test_permutation.py
       - tests/pytorch/test_qk_norm.py::test_different_qk_norm_types_produce_different_outputs
       - tests/pytorch/test_qk_norm.py::test_qk_norm_before_after_rope
