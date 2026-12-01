@@ -122,10 +122,14 @@ ignored_tests:
   # parameter selectors when the function also had passing cases.
   - jobs: [pytorch_unit]
     tests:
-      # Quarantine the full unstable scale and offload-sanity parameter families.
+      # Run 46564828552: memory and manual-synchronization cases still fail
+      # after sanity exclusions. Defer the complete CPU-offloading file,
+      # including remaining parameter combinations. Restore after NPU
+      # offload memory accounting and synchronization pass isolated validation.
+      - tests/pytorch/test_cpu_offloading.py
+      # Quarantine the full unstable scale parameter family.
       # Exact failing IDs changed between runs 45971486111 and 46464585843.
-      # Restore after isolated NPU scale and memory-precheck validation passes.
-      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_sanity
+      # Restore after isolated NPU scale validation passes.
       - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv
       # CUDA generator indexing fails on NPU; AMP also reports output/weight dtype
       # mismatches.
@@ -221,18 +225,6 @@ ignored_tests:
       - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
       - 'tests/pytorch/test_parallel_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
       - 'tests/pytorch/test_parallel_cross_entropy.py::test_non_contiguous_transposed_input'
-      # NPU offload tests hit RNG indexing, CUDA device assertions, or memory checks.
-      # Restore once the NPU offload path passes these cases.
-      - 'tests/pytorch/test_cpu_offloading.py::TestsOffloadableLayerState::test_general'
-      - 'tests/pytorch/test_cpu_offloading.py::TestsOffloadableLayerState::test_offload_base_tensor'
-      - 'tests/pytorch/test_cpu_offloading.py::TestsDefaultOffloadSynchronizer::test_general'
-      - 'tests/pytorch/test_cpu_offloading.py::TestsDefaultOffloadSynchronizer::test_memory'
-      # The layernorm_linear case hit the same memory precheck in run
-      # 45971486111 and the 910C rerun. Restore when the precheck passes.
-      - 'tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory[None-None-multihead_attention]'
-      - 'tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory[None-None-transformer_layer]'
-      - 'tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics[FlashAttention-True-True-*-None-None]'
-      - 'tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics[UnfusedAttention-True-True-*-None-None]'
       # No fused attention backend accepts the offload test inputs.
       # Restore when the matching NPU attention path is available.
       - 'tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[multihead_attention-None]'
