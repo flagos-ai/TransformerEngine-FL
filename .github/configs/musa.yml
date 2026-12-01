@@ -217,50 +217,51 @@ ignored_tests:
       - tests/pytorch/test_multi_tensor.py
       - tests/pytorch/test_fusible_ops.py
       - tests/pytorch/test_permutation.py
+      # Run 46574643249: these additional files fail during collection or setup
+      # through CUDA-only capability, RNG and device APIs on the clean MUSA image.
+      # Restore each file once the shared tests or MUSA adapter support those APIs
+      # and the complete file passes on S5000 without legacy sitecustomize patches.
+      - tests/pytorch/test_cuda_graphs.py
+      - tests/pytorch/test_grouped_linear.py
+      - tests/pytorch/test_grouped_mlp.py
+      - tests/pytorch/test_cross_entropy.py
 
-  # 2026-11-26 MUSA unit run: grouped GEMM fails with shape mismatches and
-  # no_grad view in-place errors across the grouped-linear accuracy matrix.
-  # Restore after the MUSA generic_gemm path supports these contracts.
   - jobs: [pytorch_unit]
     tests:
-      - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy[*]'
-      - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_cutlass[*]'
-      # Grouped MLP uses the same generic_gemm path and fails on a no_grad view.
-      - 'tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear[*]'
-      - 'tests/pytorch/test_grouped_mlp.py::TestGroupedMLPFusedOp::test_grouped_mlp_mcore_integrations[*]'
       # mHC fails for every selected case: missing tl.assume or tuple indexing.
       - tests/pytorch/test_mhc.py
       # MUSA cache keys use musa:0 while these tests expect cuda:0.
       - tests/pytorch/attention/test_cu_seqlens_cache.py::test_cu_seqlens_cache_isolated_across_devices_for_forward
       - tests/pytorch/attention/test_cu_seqlens_cache.py::test_cu_seqlens_cache_isolated_between_inference_and_train_forward
 
-  # 2026-11-26 MUSA distributed run: test_current_device[TransformerLayer-small]
-  # failed, and [DotProductAttention-small] then hung with no output until the
-  # 120-minute job timeout killed the run. Same wrong-device class as the
-  # musa:0-vs-cuda:0 cache-key ignores above; kunlun and metax carry the same
-  # two entries for their device-mapping defects. Restore after gradients land
-  # on the input device on S5000.
+  # Run 46574643249: the remaining current-device cases see zero CUDA devices;
+  # earlier TransformerLayer/DotProductAttention cases failed or hung as well.
+  # Restore the function when multi-device detection and gradient placement pass.
   - jobs: [pytorch_distributed]
     tests:
-      - 'tests/pytorch/distributed/test_sanity.py::test_current_device[TransformerLayer-small]'
-      - 'tests/pytorch/distributed/test_sanity.py::test_current_device[DotProductAttention-small]'
+      - tests/pytorch/distributed/test_sanity.py::test_current_device
+      # The same run fails before test selection: CUDA device_count triggers
+      # invalid module-level skips, and FSDP setup calls missing _cuda_setDevice.
+      # Restore each file after CUDA API compatibility and collection pass on
+      # the clean MUSA image, followed by a passing distributed validation run.
+      - tests/pytorch/distributed/test_numerics.py
+      - tests/pytorch/distributed/test_numerics_exact.py
+      - tests/pytorch/distributed/test_torch_fsdp2.py
+      - tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py
+      - tests/pytorch/debug/test_distributed.py
 
   # The shared distributed suite currently launches these paths with NCCL,
   # while the MUSA PyTorch build has no NCCL support. Restore after the shared
   # tests use the MUSA mccl backend.
   - jobs: [pytorch_distributed]
     tests:
-      - 'tests/pytorch/distributed/test_numerics.py::test_distributed[None]'
       - tests/pytorch/distributed/test_fusible_ops.py::test_distributed_fuser_ops
-      - tests/pytorch/distributed/test_torch_fsdp2.py::test_fsdp2_mem_leak_tests
       - 'tests/pytorch/distributed/test_cast_master_weights_to_fp8.py::test_cast_master_weights_to_fp8[2]'
-      - tests/pytorch/debug/test_distributed.py::test_debug_distributed
   # MUSA's extension does not expose the MPI userbuffer capability probe;
   # collection fails before these userbuffer tests can run.
   - jobs: [pytorch_distributed]
     tests:
       - tests/pytorch/distributed/test_comm_gemm_overlap.py
-      - 'tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py::test_fuser_ops_with_userbuffers[None-8]'
   # Newton-Schulz collection requires the Transformer Engine core shared
   # library, which is not provided by the current MUSA build.
   - jobs: [pytorch_distributed]

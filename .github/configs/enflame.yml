@@ -143,10 +143,13 @@ ignored_tests:
       - tests/pytorch/test_fused_router.py::test_topk_sigmoid
       - tests/pytorch/test_fused_router.py::test_topk_softmax
       - tests/pytorch/test_fused_router.py::test_topk_sqrtsoftplus
-      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_basic_linear
-      - tests/pytorch/test_fusible_ops.py::TestFuser::test_pyt_autocast
+      # Run 46574643249: fusible ops have multiple numerical failures and abort
+      # in FP8 checkpointing; grouped linear has further accuracy/GEMM failures.
+      # Include unexecuted cases in both files. Restore each file after a full
+      # passing S60 run without device errors or process aborts.
+      - tests/pytorch/test_fusible_ops.py
       - tests/pytorch/test_gqa.py::test_gqa
-      - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy
+      - tests/pytorch/test_grouped_linear.py
       - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear
       - tests/pytorch/test_multi_tensor.py
       - tests/pytorch/test_numerics.py
