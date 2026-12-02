@@ -172,6 +172,12 @@ ignored_tests:
   # legacy image sitecustomize monkey-patches.
   - jobs: [pytorch_debug]
     tests:
+      # Run 46623297867: shared debug also imports the upstream numerics file;
+      # module-level reset_rng_states calls torch.cuda.get_rng_state before
+      # function ignores apply (Torch not compiled with CUDA enabled).
+      # Owner: TE-FL test portability/torch_musa CUDA RNG compatibility.
+      # Restore after collection and the full debug step pass without CUDA.
+      - tests/pytorch/test_numerics.py
       # Run 46464585843: the shared debug launcher also invokes these upstream
       # sanity functions, whose CUDA allocations fail on the MUSA-only build.
       # Quarantine their complete parameter families. Restore after the shared

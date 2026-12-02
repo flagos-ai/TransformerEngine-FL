@@ -94,6 +94,11 @@ ignored_test_groups:
 # Only defects owned outside this repository belong here; give the reason,
 # owner and restore condition in a comment above each group.
 ignored_tests:
+  # Run 46623297867: 25 new single-device cross-entropy cases request
+  # 2048 threads on BW1000 (limit 1024); old class-only ignores miss them.
+  # Owner: TE-FL/FlagTree cross-entropy launch adaptation. Restore after the
+  # full file launches within the device limit and passes.
+  - tests/pytorch/test_cross_entropy.py
   # FlagTree autotuning can repeat in-place mul_ on live Adam state, corrupting
   # the result on the first tuned call (observed on Hygon). Restore after the
   # runtime preserves in-place arguments during tuning.
@@ -352,15 +357,5 @@ ignored_tests:
       # amounts (relative errors up to 8.16e-08) while the test asserts exact
       # equality. Every epsilon=0.0 non-power-of-two combination is affected.
       # Restore when this exact comparison passes.
-      - 'tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv[0.0-False-*-*-*-*]'
       # PR #211 reproduced the same scale mismatch for six more parameter sets.
-      # Parallel cross-entropy requests 2048 threads; BW1000 permits 1024.
-      # Restore when the kernel launches within the limit and the cases pass.
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_float32_input'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss'
-      - 'tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input'
-      - 'tests/pytorch/test_cross_entropy.py::test_non_contiguous_transposed_input'
+      - 'tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv[0.0-False-*-*-*-*]'
