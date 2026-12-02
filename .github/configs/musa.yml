@@ -104,9 +104,9 @@ ignored_tests:
   - tests/pytorch/test_cpu_offloading_v1.py
   - tests/pytorch/attention/test_attention.py
   - tests/pytorch/attention/test_kv_cache.py
-  - tests/pytorch/test_hf_integration.py
   - tests/pytorch/test_checkpoint.py
-  - tests/pytorch/test_jit.py
+  - tests/pytorch/test_jit.py::test_torch_dynamo
+  - tests/pytorch/test_jit.py::test_l2normalization_fused
   - tests/pytorch/test_gqa.py
   # MUSA numerical/sanity gaps migrated from the previous negative selectors.
   - tests/pytorch/test_sanity.py::test_sanity_gpt
@@ -155,10 +155,6 @@ ignored_tests:
   # Verified passing on 20261127-musa-dev, but kept listed until
   # .github/scripts/ci/test_planner.py stops asserting their presence on MUSA.
   - tests/plugin/backend/flagos/test_gemm.py::test_generic_gemm_lifecycle_matrix
-  # MUSA vendor layernorm differed from the reference under strict equality
-  # in the S5000 run. Restore after these parameter combinations pass.
-  - tests/plugin/backend/reference/test_normalization.py::test_layernorm_matches_torch_autograd[True-dtype1]
-  - tests/plugin/backend/reference/test_normalization.py::test_layernorm_matches_torch_autograd[True-dtype2]
   - tests/plugin/backend/reference/test_dropout.py::test_dropout_fwd_zero_probability
   - tests/plugin/backend/reference/test_dropout.py::test_dropout_bwd_zero_probability
   # MUSA Triton autotuner reset_to_zero receives an empty launch-argument tuple
@@ -178,14 +174,11 @@ ignored_tests:
       # Owner: TE-FL test portability/torch_musa CUDA RNG compatibility.
       # Restore after collection and the full debug step pass without CUDA.
       - tests/pytorch/test_numerics.py
-      # Run 46464585843: the shared debug launcher also invokes these upstream
-      # sanity functions, whose CUDA allocations fail on the MUSA-only build.
-      # Quarantine their complete parameter families. Restore after the shared
-      # sanity tests use device-portable allocations and pass on S5000.
-      - tests/pytorch/test_sanity.py::test_sanity_linear
-      - tests/pytorch/test_sanity.py::test_sanity_gemm_with_unalignment
-      - tests/pytorch/test_sanity.py::test_model_multiple_cast
-      - tests/pytorch/test_sanity.py::test_sanity_checkpointing_on_callables
+      # Full-run 2026-12-02: the shared debug launcher also runs the upstream
+      # sanity file (including zero-token cases), whose CUDA allocations fail on
+      # the MUSA-only build (3563 failures). Restore after the shared sanity
+      # tests use device-portable allocations and pass on S5000.
+      - tests/pytorch/test_sanity.py
       # RuntimeError: All 1 implementation(s) failed for op='quantize'. Last error:
       # No module named 'transformer_engine.pytorch.tensor._internal'.
       # Owner: MUSA native runtime; restore when transformer_engine_musa_torch
@@ -230,6 +223,8 @@ ignored_tests:
       - tests/pytorch/test_cuda_graphs.py
       - tests/pytorch/test_grouped_linear.py
       - tests/pytorch/test_grouped_mlp.py
+      - tests/pytorch/test_grouped_tensor.py
+      - tests/pytorch/test_qk_norm.py
       - tests/pytorch/test_cross_entropy.py
 
   - jobs: [pytorch_unit]
