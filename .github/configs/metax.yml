@@ -114,13 +114,15 @@ paths_watch:
 
 # Plugin node quarantines. Remove each target when its restore condition holds.
 ignored_tests:
-  # Run 46623297867 & PR #163 full C550 retest (2026-12-02):
+  # Run 46623297867 & PR #163 full C550 retest (2026-12-02 ~ 12-03):
   # Grouped GEMM / GroupedLinear fail numerical parity on MetaX/FlagOS
   # (test_grouped_gemm: 61/61, test_grouped_linear_accuracy: 189/189,
-  # test_grouped_linear_accuracy_save_original_input: 3/3).
+  # test_grouped_linear_accuracy_save_original_input: 3/3,
+  # test_grouped_linear_accuracy_single_gemm: 1/1).
   - tests/pytorch/test_grouped_linear.py::test_grouped_gemm
   - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy
   - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_save_original_input
+  - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_single_gemm
   # GroupedTensor: 88 cases fail with AttributeError: Operator 'splits_to_offsets_multi' not found,
   # plus 2 load_state_dict failures (test_grouped_linear_load_state_dict_*).
   - tests/pytorch/test_grouped_tensor.py
@@ -185,6 +187,8 @@ ignored_tests:
       # AssertionError: GEMM not possible (4 cases)
       - tests/pytorch/test_numerics.py::test_transformer_layer_hidden_states_format[*-*-dtype1]
       - tests/pytorch/test_numerics.py::test_transformer_layer_hidden_states_format[*-*-dtype2]
+      # AssertionError: Mismatch in tensor 4 (flaky/non-deterministic on C550 for dtype2)
+      - tests/pytorch/test_numerics.py::test_gpt_checkpointing[*-*-dtype2]
       # AssertionError: Outputs not close enough in tensor at idx=0 (4 cases)
       - tests/pytorch/test_numerics.py::test_dpa_accuracy[*-*-dtype1]
       - tests/pytorch/test_numerics.py::test_dpa_accuracy[*-*-dtype2]

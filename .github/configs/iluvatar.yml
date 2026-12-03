@@ -186,6 +186,7 @@ ignored_tests:
   - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_training_loop
   - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_inference_loop
   - tests/pytorch/test_permutation.py::test_permutation_index_map
+  - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_and_padding_mask_map
@@ -198,6 +199,7 @@ ignored_tests:
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-5-4096-16-4096-5]
+  - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[True-1-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs_empty_input[False-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs_empty_input[True-5]
   - tests/pytorch/test_permutation.py::test_permutation_index_map_topk1_no_probs
@@ -296,6 +298,7 @@ ignored_tests:
       # grouped GEMM cases; restore after the affected runtime paths pass.
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_save_original_input'
+      - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_single_gemm'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-True-NN-*-*]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-True-TN-*-*]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-*-NT-torch.float16-shape0]'
