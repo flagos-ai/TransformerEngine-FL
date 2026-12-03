@@ -114,148 +114,85 @@ paths_watch:
 
 # Plugin node quarantines. Remove each target when its restore condition holds.
 ignored_tests:
-  # Run 46623297867: 252 test_grouped_gemm cases fail exact numerical parity
-  # after grouped GEMM remains on FlagOS instead of falling back to vendor.
-  # Owner: TE-FL/FlagGems MACA grouped GEMM numerical parity.
-  # Temporarily quarantine this function across jobs, preserving dynamic
-  # backend selection. Restore after the full function passes under the
-  # default policy; the remaining grouped-linear tests stay enabled.
+  # Run 46623297867 & PR #163 full C550 retest (2026-12-02):
+  # Grouped GEMM / GroupedLinear fail numerical parity on MetaX/FlagOS
+  # (test_grouped_gemm: 61/61, test_grouped_linear_accuracy: 189/189,
+  # test_grouped_linear_accuracy_save_original_input: 3/3).
   - tests/pytorch/test_grouped_linear.py::test_grouped_gemm
+  - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy
+  - tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_save_original_input
+  # GroupedTensor: 88 cases fail with AttributeError: Operator 'splits_to_offsets_multi' not found,
+  # plus 2 load_state_dict failures (test_grouped_linear_load_state_dict_*).
+  - tests/pytorch/test_grouped_tensor.py
   # FlagGems norm kernels miss the half-precision weight-gradient tolerance
-  # (2.9e-5 vs 1e-5 allowed, rel 1.8e-3 vs 1e-3) once the shared
-  # flagos -> vendor -> reference order selects default.flagos; the FP32 cases
-  # pass. Observed in run 43804752380.
-  # Owner: FlagGems norm. This was first recorded here and attributed to the
-  # FlagGems MACA backend, which was wrong: in run 43832203212 the six patterns
-  # below match the A100 failures one for one, 25 of 25, with no pattern left
-  # unmatched, and A100 runs flag_gems 5.4.0 rather than the MACA backend. The
-  # defect is in the FlagGems norm kernels themselves, so cuda.yml carries the
-  # same six entries and the same owner.
-  # Restore when the FP16/BF16 kernels reach the reference tolerance.
-  # Repro (CI image, TE_FL_PREFER=flagos from set_env.sh):
-  #   pytest tests/pytorch/test_fusible_ops.py -k "test_layer_norm or rmsnorm"
-  # Isolate the cause: rerun with
-  #   TE_FL_PER_OP="layernorm_bwd=vendor|reference;rmsnorm_bwd=vendor|reference"
+  # (test_layer_norm[*dtype1*] and [*dtype2*]: 16/16 fail assert_close).
+  # Note: test_rmsnorm and test_backward_add_rmsnorm passed in full retest (2026-12-02)
+  # and were removed from ignored_tests.
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_layer_norm[*dtype1*]
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_layer_norm[*dtype2*]
-  # The rmsnorm cases only miss it with zero_centered_gamma enabled; dtype2
-  # in_shape0-weight_shape0 passes, so it stays enabled.
-  - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_rmsnorm[*-True-dtype1-*]
-  - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_rmsnorm[*-True-dtype2-in_shape0-weight_shape1]
-  - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_rmsnorm[*-True-dtype2-in_shape1-*]
-  - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_backward_add_rmsnorm[True-dtype1-in_shape1-*]
-  # ONNX Runtime and TE disagree on the exported graphs once the norm layers run
-  # on default.flagos (output validation reports 3k-16k element mismatches).
-  # Likely the same norm kernels as above (not yet isolated); run 43804752380.
-  # Repro: pytest tests/pytorch/test_onnx_export.py -k "core_attention or transformer_layer"
-  - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_output_layernorm
-  - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_unfused_qkv_params
-  - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_zero_centered_gamma
-  # num_warps=32 exceeds the MACA compiler limit; restore after launch adaptation.
+  # num_warps=32 exceeds the MACA compiler limit (<= 16); restore after launch adaptation.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_cross_entropy_forward_and_backward_match_native_exactly
-  # The single-GPU cross-entropy suite also launches with num_warps=32;
-  # MetaX accepts at most 16. Restore after the launch is adapted.
   - tests/pytorch/test_cross_entropy.py
-  # The parallel cross-entropy launch also passes num_warps=32, while the
-  # current MetaX MACA compiler accepts at most 16 warps.
   - tests/pytorch/distributed/test_parallel_cross_entropy.py
   # mHC keyword arguments are incompatible with the current Autotuner reset_to_zero hook.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
   # Fixed-seed vendor dropout sampling currently falls outside its statistical bound.
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_dropout[dtype0-shape2-None-True-0.5]
-  # The entries below were hard-coded per platform in qa/ (PRs #60, #73) and are
-  # moved here unchanged so that every ignore is visible in the plan. qa/ gave no
-  # reason for most of them and they were not re-verified in this move. Restore
-  # each once it passes on C550. The attention, RoPE, GQA and HF-integration
-  # files from the same lists are covered by the attention group ignore below.
-  # From the PLATFORM=metax lists in qa/L0_pytorch_unittest/test.sh (unit job)
-  # and qa/L0_pytorch_debug_unittest/test.sh (debug job). The debug job ran these
-  # files on C550 on 2026-11-17 (4116 + 741 + 13 passed), so they now apply to the
-  # unit job only; the debug failures are listed in the shared-flow block below.
+  # Attention & RoPE targets exposed when running without group ignores (2026-12-02):
+  # - test_attention.py: 344 cases fail (No fused attention backend supports this input combination).
+  # - test_kv_cache.py: 138 cases fail (No fused attention backend / CC >= 8.9 for FP8 / 2 FlashAttention assert_close).
+  # - test_flex_attention.py: 1 case fails (Regex pattern did not match).
+  # - test_fused_rope.py: 9609 parametrizations exceed 900s single-process timeout (killed at 905s while passing).
+  - tests/pytorch/attention/test_attention.py::test_dot_product_attention
+  - tests/pytorch/attention/test_kv_cache.py
+  - tests/pytorch/attention/test_flex_attention.py::test_score_mod_bprop_tensors_require_score_mod_bprop
+  - tests/pytorch/test_fused_rope.py
   - jobs: [pytorch_unit]
     tests:
+      # Segfaults (core dumped) during full C550 unit run (2026-12-02).
       - tests/pytorch/test_numerics.py
-      - tests/pytorch/test_sanity.py
-  # C550 failures from the shared unit job on 2026-11-25 (PR #211).
-  - jobs: [pytorch_unit]
-    tests:
-      # MetaX C550 Router aux-loss scores fail torch.testing.assert_close.
-      # Restore these cases once the vendor output matches the reference.
+      # FlashAttention only supports fp16 and bf16 (fails on fp32 dtype0, 2/7068 cases).
+      - tests/pytorch/test_sanity.py::test_sanity_amp_and_nvfuser[*-*-*-dtype0]
+      # MetaX C550 Router aux-loss scores fail torch.testing.assert_close (16 cases).
       - 'tests/pytorch/test_fused_router.py::test_fused_scores_for_aux_loss[sigmoid-1-*-*-dtype0]'
       - 'tests/pytorch/test_fused_router.py::test_fused_scores_for_aux_loss[sqrtsoftplus-1-*-*-dtype0]'
-      # The MetaX fused_topk_with_score_function_fwd binding rejects the
-      # bitmap/bytemap call signature. Restore when the binding accepts it.
+      # The MetaX fused_topk_with_score_function_fwd / fused_score_for_moe_aux_loss_fwd
+      # bindings reject the bitmap/bytemap call signature (12 + 9 cases).
       - tests/pytorch/test_fused_router.py::test_topk_bitmap_vs_bytemap
-      # The MetaX fused_score_for_moe_aux_loss_fwd binding rejects the
-      # bitmap/bytemap call signature. Restore when the binding accepts it.
       - tests/pytorch/test_fused_router.py::test_score_for_aux_loss_bitmap_vs_bytemap
-      # Grouped Linear FP32 differs from the sequential reference under
-      # the zero-tolerance assertion. Restore when this C550 case passes.
-      - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy[True-True-True-True-None-126m-1-3-torch.float32]'
-      # 2026-11-25: mHC cases fail on the C550 unit job with two root causes:
-      # projection/combined raise IndexError: tuple index out of range, and
-      # scale/sinkhorn/aggregate/expand_combine fail with
-      # AttributeError: module 'triton.language' has no attribute 'assume'
-      # (MetaX Triton lacks tl.assume). Restore after the MetaX runtime
-      # fixes the shape indexing and the Triton language gap.
+      # mHC cases fail on C550: projection/combined raise IndexError: tuple index out of range (52 cases),
+      # scale/sinkhorn/aggregate/expand_combine fail with AttributeError: triton.language has no 'assume' (143 cases).
       - tests/pytorch/test_mhc.py::test_mhc_projection
       - tests/pytorch/test_mhc.py::test_mhc_combined
       - tests/pytorch/test_mhc.py::test_mhc_scale
       - tests/pytorch/test_mhc.py::test_mhc_sinkhorn
       - tests/pytorch/test_mhc.py::test_mhc_aggregate
       - tests/pytorch/test_mhc.py::test_mhc_expand_combine
-  - tests/pytorch/test_fused_optimizer.py
-  - tests/pytorch/test_multi_tensor.py
+  # Multi-tensor: only test_multi_tensor_compute_scale_and_scale_inv fails (101/2790 cases).
+  - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv
   - tests/pytorch/test_cpu_offloading.py
-  - tests/pytorch/test_cpu_offloading_v1.py
+  # CPU offloading v1: 2/7 cases fail (No fused attention backend supports this input combination).
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[multihead_attention-None]
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[transformer_layer-None]
+  # TestLoadCheckpoint fails with FileNotFoundError (missing artifacts/tests/pytorch/test_checkpoint/*.pt).
   - tests/pytorch/test_checkpoint.py
-  - tests/pytorch/test_cuda_graphs.py
-  # qa/L0_pytorch_unittest/test.sh -k filter on MetaX.
-  - tests/pytorch/test_jit.py::test_torch_dynamo
-  # From qa/L1_pytorch_distributed_unittest/test.sh: run_numerics.py hardcodes a
-  # 30 s init_process_group timeout, and a container whose TE import takes ~35 s
-  # fails the NCCL store handshake before rank 0 publishes the unique id.
+  # Distributed numerics: test_distributed[None] fails numerical check
+  # (NUMERICAL CHECK FAILED: 6 is a zero-tensor but does not match reference).
   - tests/pytorch/distributed/test_numerics.py
   - tests/pytorch/distributed/test_numerics_exact.py
-  # Shared-flow alignment (run of 2026-11-17 at deb7ee4d): debug, distributed
-  # and onnx now run the shared qa scripts. Each entry below failed, crashed or
-  # hung in that run on metax; each comment is the first error of the tests below it.
   - jobs: [pytorch_debug]
     tests:
-      # AssertionError: GEMM not possible
+      # AssertionError: GEMM not possible (4 cases)
       - tests/pytorch/test_numerics.py::test_transformer_layer_hidden_states_format[*-*-dtype1]
       - tests/pytorch/test_numerics.py::test_transformer_layer_hidden_states_format[*-*-dtype2]
-      # AssertionError: Mismatch in tensor 4
-      - tests/pytorch/test_numerics.py::test_gpt_checkpointing[*-2-dtype2]
-      # AssertionError: Outputs not close enough in tensor at idx=N
+      # AssertionError: Outputs not close enough in tensor at idx=0 (4 cases)
       - tests/pytorch/test_numerics.py::test_dpa_accuracy[*-*-dtype1]
       - tests/pytorch/test_numerics.py::test_dpa_accuracy[*-*-dtype2]
-      - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-1-*]
-      - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype1]
-      - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype2]
-      - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-2-*]
-      - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-0.001-*-*-*]
-      # RuntimeError: All 1 implementation(s) failed for op='quantize'.
+      # RuntimeError: All 1 implementation(s) failed for op='quantize' (cuda_runtime.cpp:196).
       - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-*-mha_attention]
       - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-*-transformer_layer]
-      # RuntimeError: All 3 implementation(s) failed for op='get_flash_attention_class'.
+      # RuntimeError: All 3 implementation(s) failed for op='get_flash_attention_class' (fp32 dtype0).
       - tests/pytorch/test_sanity.py::test_sanity_amp_and_nvfuser[*-*-*-dtype0]
-  - jobs: [pytorch_onnx]
-    tests:
-      # ValueError: Output validation of <path> failed with 16013 errors
-      - tests/pytorch/test_onnx_export.py::test_export_core_attention[precision0-*-*-*]
-      # ValueError: Output validation of <path> failed with 16043 errors
-      - tests/pytorch/test_onnx_export.py::test_export_core_attention[precision3-*-*-*]
-      # ValueError: Output validation of <path> failed with 3123 errors
-      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[clamped_swiglu]
-      # ValueError: Output validation of <path> failed with 3144 errors
-      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[geglu]
-      # ValueError: Output validation of <path> failed with 3181 errors
-      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[reglu]
-      # ValueError: Output validation of <path> failed with 3332 errors
-      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_recipe[precision0-*]
-      # ValueError: Output validation of <path> failed with 3378 errors
-      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[relu]
   - jobs: [pytorch_distributed]
     tests:
       # Newton-Schulz fails during pytest collection on C550. The cuSolverMp
@@ -300,15 +237,12 @@ ignored_tests:
       - 'tests/pytorch/distributed/test_comm_gemm_overlap.py::test_bulk_overlaps[ALL-GATHER     - BF16 - 1 connections]'
       - 'tests/pytorch/distributed/test_comm_gemm_overlap.py::test_bulk_overlaps[REDUCE-SCATTER - BF16 - 1 connections]'
       - 'tests/pytorch/distributed/test_comm_gemm_overlap.py::test_bulk_overlaps[REDUCE-SCATTER - FP8  - 1 connections]'
-      # The four-rank userbuffers comparison failed on ranks 0 and 2.
-      # Restore once it meets the numerical tolerance on C550.
-      - 'tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py::test_fuser_ops_with_userbuffers[None-4]'
-      # PR #211: the eight-rank BF16 output comparison failed on rank 7
-      # with 87.5% mismatched elements. Restore after a C550 rerun meets tolerance.
+      # Eight-rank BF16 output comparison failed with 87.5% mismatched elements (rank 2 exited 1).
+      # Note: [None-4] passed in the 2026-12-02 full retest and was removed from ignored_tests.
       - 'tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py::test_fuser_ops_with_userbuffers[None-8]'
 
 # Current QA coverage gaps, recorded in the plan instead of claimed as passing.
 ignored_test_groups:
-  attention: MetaX has not run its attention, RoPE, GQA, HF-integration or attention-numerics targets in CI (formerly filtered in qa/); no matching attention testcase executes.
+  attention: GQA (20/20) and HF-integration (2/2) pass on C550, while test_attention, test_kv_cache, test_flex_attention (1 case), and test_fused_rope (900s timeout) remain quarantined above.
   mhc: C550 CI deselects all mHC cases due to shape indexing errors and missing Triton tl.assume support. Restore when the C550 runtime can run these tests.
   quantization: Current C550 CI skips every selected FP8, MXFP8 and NVFP4 target; no passing quantization evidence is available.
