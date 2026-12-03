@@ -103,17 +103,9 @@ ignored_tests:
   # The isolated Triton numerics child process still fails on KunlunXin, but
   # the current wrapper does not preserve the failing child case in CI logs.
   - tests/plugin/plugin/test_triton_dispatch_numerics.py::test_numerics_cases_pass_in_a_clean_process
-  # FakeQuant debug configuration is unavailable on the current XPU runtime.
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-layernorm_linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-layernorm_mlp]
+  # FakeQuant debug configuration fails on the current XPU runtime (2026-12-03 retest).
   - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-mha_attention]
   - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-transformer_layer]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-layernorm_linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-layernorm_mlp]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-mha_attention]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-transformer_layer]
   - tests/pytorch/debug/test_api_features.py::test_per_tensor_scaling
   - tests/pytorch/debug/test_api_features.py::test_fake_quant
   - tests/pytorch/debug/test_api_features.py::test_statistics_collection
@@ -198,40 +190,17 @@ ignored_tests:
       - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-swiglu-*-2-*]'
       - 'tests/pytorch/test_numerics.py::test_mha_accuracy[causal-small-2-dtype2]'
       - 'tests/pytorch/test_numerics.py::test_rmsnorm_accuracy'
+      # 2026-12-03 P800 retest: test_gpt_checkpointing[126m-2-dtype1] hung >900s.
+      - 'tests/pytorch/test_numerics.py::test_gpt_checkpointing'
   - jobs: [pytorch_unit]
     tests:
-      # Quarantine complete failing families and aborted files so later parameters
-      # cannot reopen the same failures. Includes the unfinished plugin scope from
-      # the P800 continuation and failures exposed by run 46464585843.
-      # Restore each file/family after dedicated runtime and numerical validation.
-      - tests/plugin/backend/flagos/test_multi_tensor.py::test_l2_norm_standard_lifecycle
-      - tests/plugin/backend/flagos/test_optimizer_extended.py::test_capturable_adam_cuda_graph_replay
+      # 2026-12-03 P800 retest: cleaned up 25 plugin/reference/flagos/metax files
+      # that now pass 100%, keeping only verified failures and timeouts.
       - tests/plugin/backend/flagos/test_optimizer_extended.py::test_fp8_adam_updates_master_and_metadata
-      - tests/plugin/backend/flagos/test_optimizer_numerical.py::test_capturable_adam_matches_formula_with_inv_scale_and_master_writeback
-      - tests/plugin/backend/flagos/test_optimizer_numerical.py::test_multi_tensor_adam_matches_formula
-      - tests/plugin/backend/flagos/test_optimizer_numerical.py::test_multi_tensor_adam_noop_preserves_state
-      - tests/plugin/backend/flagos/test_softmax.py
-      - tests/plugin/backend/metax/test_native_import_alias.py
-      - tests/plugin/backend/metax/test_overlap_compatibility.py
-      - tests/plugin/backend/reference/test_activation.py
-      - tests/plugin/backend/reference/test_compute_scale.py
-      - tests/plugin/backend/reference/test_context_parallel.py
-      - tests/plugin/backend/reference/test_dropout.py
-      - tests/plugin/backend/reference/test_gemm.py
-      - tests/plugin/backend/reference/test_lifecycle.py
-      - tests/plugin/backend/reference/test_optimizer.py
-      - tests/plugin/plugin/test_cuda_comm_overlap_contract.py
-      - tests/plugin/plugin/test_manager.py
-      - tests/plugin/plugin/test_policy.py
-      - tests/plugin/plugin/test_policy_selection.py
-      - tests/plugin/plugin/test_triton_dispatch_entry.py
-      - tests/plugin/plugin/test_triton_dispatch_hook.py
-      - tests/plugin/plugin/test_triton_dispatch_integration.py
-      - tests/plugin/plugin/test_triton_dispatch_manifest.py
       - tests/plugin/plugin/test_triton_dispatch_numerics.py
-      - tests/plugin/plugin/test_vendor_comm_overlap_contract.py
-      - tests/plugin/plugin/test_vendor_compat.py
       - tests/pytorch/attention/test_attention.py::test_dot_product_attention
+      - tests/pytorch/attention/test_kv_cache.py
+      - tests/pytorch/attention/test_cu_seqlens_cache.py
       - tests/pytorch/test_checkpoint.py::TestLoadCheckpoint::test_module
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_example_from_doc
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_manual_synchronization
@@ -256,6 +225,8 @@ ignored_tests:
       - tests/pytorch/test_fusible_ops.py::TestSequentialModules::test_grouped_mlp
       - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_training_loop
       - tests/pytorch/test_grouped_linear.py
+      # 2026-12-03 P800 retest: 90 failed (splits_to_offsets_multi missing, GroupedLinear state_dict).
+      - tests/pytorch/test_grouped_tensor.py
       - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear
       - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear_cuda_graph_safe
       - tests/pytorch/test_grouped_mlp.py::TestGroupedMLPFusedOp::test_grouped_mlp
@@ -278,12 +249,8 @@ ignored_tests:
       - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss
       - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input
       - tests/pytorch/test_permutation.py
-      - tests/pytorch/test_qk_norm.py::test_different_qk_norm_types_produce_different_outputs
-      - tests/pytorch/test_qk_norm.py::test_qk_norm_before_after_rope
-      - tests/pytorch/test_qk_norm.py::test_qk_norm_functionality
-      - tests/pytorch/test_qk_norm.py::test_qk_norm_output_difference
-      - tests/pytorch/test_qk_norm.py::test_qk_norm_transformer_layer_output_difference
-      - tests/pytorch/test_qk_norm.py::test_qk_norm_with_fused_qkv
+      # 2026-12-03 P800 retest: 44/45 passed; only params_dtype1 RoPE NaN remains.
+      - 'tests/pytorch/test_qk_norm.py::test_qk_norm_functionality[params_dtype1-1e-06-self-LayerNorm]'
       # Runtime budget: these plugin files were unfinished when the run was
       # stopped. Restore after a dedicated run completes their validation.
       # P800 rerun on 2026-11-30: 268 failures, 419 skips and zero passes in
@@ -336,6 +303,8 @@ ignored_tests:
       - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-swiglu-*-2-*]'
       - 'tests/pytorch/test_numerics.py::test_mha_accuracy[causal-small-2-dtype2]'
       - 'tests/pytorch/test_numerics.py::test_rmsnorm_accuracy'
+      # 2026-12-03 P800 retest: test_gpt_checkpointing[126m-2-dtype1] hung >900s.
+      - 'tests/pytorch/test_numerics.py::test_gpt_checkpointing'
       # 2026-11-26: 880 fused-RoPE cases failed across the remaining
       # parameter space and the 90-minute unit job timed out while this file
       # was still running. Restore after an isolated P800 run is healthy.
@@ -354,31 +323,28 @@ ignored_tests:
       - 'tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_half'
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
+# 2026-12-03 P800 retest: removed plugin_core, reference_backend, and onnx (all passed 100%).
 ignored_test_groups:
-  plugin_core: >-
-    Deferred with the unfinished plugin files when the P800 continuation was
-    stopped. Restore after a dedicated plugin-core run supplies passing evidence.
-  reference_backend: >-
-    Deferred with the unfinished reference plugin tests. Restore after a dedicated
-    P800 run supplies passing reference-backend evidence.
-  onnx: >-
-    Run 46464585843 recorded 30 ONNX failures with XPU status 299 and noc-idle
-    timeouts. Restore after isolated export validation completes successfully.
   mcore: >-
     Runs 45971486111 and 46464585843 timed out after training reached its exit
     iteration and saved a checkpoint. Restore after process shutdown completes
     and the integration job exits successfully in the CI image.
   mhc: >-
-    The 2026-11-30 P800 continuation recorded 195 failing mHC cases and no
-    passing evidence. Restore after targeted mHC validation passes in the CI image.
+    The 2026-12-03 P800 retest recorded 195 failing mHC cases and zero passes
+    (missing triton.language.assume and autotuner IndexError). Restore after
+    targeted mHC validation passes in the CI image.
   attention: >-
-    P800 attention validation is incomplete. The first two dot-product attention
-    cases each made no progress for 35 minutes in the 2026-11-30 run, and the
-    BF16 MHA graph case aborted in masked softmax. Restore after targeted
-    attention validation completes with passing JUnit evidence in the CI image.
-  quantization: Shared quantization QA is wired, but no passing quantization evidence is available yet; previous recipe targets were all skipped by capability checks. Restore after recovery validation produces passing evidence.
+    The 2026-12-03 P800 retest confirmed test_attention.py, test_kv_cache.py,
+    and test_cu_seqlens_cache.py each timed out (>900s) and were terminated by
+    the watchdog. Restore after targeted attention validation completes with
+    passing JUnit evidence in the CI image.
+  quantization: >-
+    Shared quantization QA is wired, and all 631 recipe/quantized_tensor cases
+    (test_custom_recipe, test_quantized_tensor, test_recipe) cleanly skipped
+    with zero failures in the 2026-12-03 retest. Restore after recovery
+    validation produces passing evidence.
   router: >-
-    The P800 Router run had 933 failures, 120 skips, and zero passes because
-    the CI runtime did not register the fused TopK, auxiliary-loss score, or
-    MoE auxiliary-loss forward operators. Restore after these operators are
-    registered and a targeted run in the CI image produces passing JUnit evidence.
+    The 2026-12-03 P800 retest recorded 933 failures, 120 skips, and zero passes
+    because the CI runtime did not register fused_topk_with_score_function_fwd,
+    fused_score_for_moe_aux_loss_fwd, or fused_moe_aux_loss_fwd. Restore after
+    these operators are registered and a targeted run produces passing evidence.

@@ -948,7 +948,7 @@ class PlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown jobs: pytorch_debgu"):
             planner.check_ignored_test_jobs("typo.yml", typo)
         plan = self.run_planner("nightly")
-        grouped = "tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-first-False-True-*-1-dtype*]"
+        grouped = "tests/pytorch/test_numerics.py"
         jobs = {
             g["group"]: g["exec"]["ignored_test_targets"]
             for g in plan["execution_groups"]
