@@ -9,6 +9,8 @@ import torch
 
 from transformer_engine.plugin.core.ops import FlashAttentionBase
 
+from .enflame import _get_migration_module
+
 
 class FlashAttentionENFLAME(FlashAttentionBase):
     def __init__(
@@ -48,9 +50,8 @@ class FlashAttentionENFLAME(FlashAttentionBase):
         try:
             # Import here to avoid circular dependency issues
             # transformer_engine_torch must be registered before this import
-            from migration.patches.transformer_engine.v2_9_0.pytorch.attention.dot_product_attention.backends import (
-                FlashAttention as FlashAttentionEnflame,
-            )
+            backends = _get_migration_module("pytorch.attention.dot_product_attention.backends")
+            FlashAttentionEnflame = backends.FlashAttention
 
             if FlashAttentionEnflame is None:
                 raise RuntimeError(
