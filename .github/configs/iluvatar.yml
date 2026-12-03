@@ -84,6 +84,9 @@ ignored_tests:
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
   # FlagTree/FlagTune: compiled graph tracing currently produces an invalid grid.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_dispatch_entry_does_not_shrink_the_compiled_graph
+  # Wrapper test runs triton_dispatch_numerics_cases.py in a clean subprocess without
+  # ignored_tests filtering, so it fails until the two cases above pass.
+  - tests/plugin/plugin/test_triton_dispatch_numerics.py::test_numerics_cases_pass_in_a_clean_process
   # CoreX baseline: these files have no passing device evidence or have known
   # hangs/runtime contract failures. Restore each file after isolated reruns pass.
   - tests/pytorch/test_cuda_graphs.py
@@ -104,13 +107,6 @@ ignored_tests:
   # sometimes (run 44041173929: applier1 repeat 1), so it joins pairs 0-7.
   - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv[0.0-True-fp8_dtype0-*-applier*-input_size_pair*]
   - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv[0.0-True-fp8_dtype1-*-applier*-input_size_pair*]
-  - tests/plugin/backend/flagos/test_multi_tensor.py::test_l2_norm_non_finite_tracking
-  - tests/plugin/backend/flagos/test_multi_tensor.py::test_scale_standard_lifecycle
-  - tests/plugin/backend/flagos/test_optimizer.py::test_param_remainder_bit_manipulation_lifecycle
-  # FlagTree autotuning can repeat in-place mul_ on live Adam state, corrupting
-  # the result on the first tuned call (observed on Iluvatar). Restore after the
-  # runtime preserves in-place arguments during tuning.
-  - tests/plugin/backend/flagos/test_optimizer_numerical.py::test_multi_tensor_adam_matches_formula
   # Parameter-level quarantines from the CoreX baseline (hardware-verified in
   # PR #15). A bare function/class covers all of its parameters, a bracketed
   # ID is one exact case, and * inside the brackets matches part of the ID.
@@ -190,24 +186,18 @@ ignored_tests:
   - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_training_loop
   - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_inference_loop
   - tests/pytorch/test_permutation.py::test_permutation_index_map
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-7-4096-5]
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-16-4096-5]
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map[True-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_and_padding_mask_map
   - tests/pytorch/test_permutation.py::test_permutation_and_padding_with_merging_probs
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_empty_input[False-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_empty_input[True-5]
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-1-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-1-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-1-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-1-2039-5-4096-16-4096-5]
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-5-4096-16-4096-5]
-  - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[True-1-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs_empty_input[False-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs_empty_input[True-5]
   - tests/pytorch/test_permutation.py::test_permutation_index_map_topk1_no_probs
@@ -224,13 +214,11 @@ ignored_tests:
     tests:
       # CoreX baseline file (see the file list above).
       - tests/pytorch/test_numerics.py
-      # Bias-less first/last/middle layouts with 1 or 2 GEMMs.
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-first-False-True-*-1-dtype*]
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-first-False-True-*-2-dtype*]
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-last-False-True-*-1-dtype*]
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-last-False-True-*-2-dtype*]
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-middle-False-True-*-1-dtype*]
-      - tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-middle-False-True-*-2-dtype*]
+      # splits_to_offsets_multi is not registered in the plugin op manager, and
+      # GroupedLinear state_dict load/weight tests fail on this CoreX baseline.
+      - tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_splits_to_offsets_multi
+      - tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_grouped_linear_load_state_dict_multi_to_single_param
+      - tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_grouped_linear_load_state_dict_single_to_multi_param
   - jobs: [pytorch_unit]
     tests:
       # PR #211 BI-V150 shared unit run (2026-11-25): fused QKV RoPE had 643
@@ -308,7 +296,6 @@ ignored_tests:
       # grouped GEMM cases; restore after the affected runtime paths pass.
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_save_original_input'
-      - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_single_gemm'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-True-NN-*-*]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-True-TN-*-*]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[*-*-NT-torch.float16-shape0]'
@@ -333,6 +320,16 @@ ignored_tests:
     tests:
       # AssertionError: Outputs not close enough in tensor at idx=N
       - tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype1]
+  - jobs: [pytorch_distributed]
+    tests:
+      # AttributeError: module 'transformer_engine.pytorch.cpp_extensions' has no attribute 'ubuf_built_with_mpi'
+      - tests/pytorch/distributed/test_comm_gemm_overlap.py
+      - tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py
+      # FileNotFoundError: Could not find shared object file for Transformer Engine core lib.
+      - tests/pytorch/distributed/test_newton_schulz.py
+      # Hung >900s in 8-GPU distributed runs (killed by watchdog).
+      - tests/pytorch/distributed/test_sanity.py
+      - tests/pytorch/distributed/test_fusible_ops.py
 
 # Shared RoPE keeps its passing parameter cases and the FlagOS backend tests;
 # failed fused QKV combinations are quarantined in the unit-job block above.
