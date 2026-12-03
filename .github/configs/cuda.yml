@@ -7,7 +7,7 @@ display_name: 'NVIDIA CUDA (A100)'
 checkout_submodules: recursive
 
 # CI image for online env
-ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-cuda-ci
+ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-cuda-ci-20261201
 
 # Runner labels for the current online A100 environment
 runner_labels:
@@ -19,8 +19,7 @@ container_volumes:
 
 # Container options
 # One dispatch order on every platform: flagos -> vendor -> reference.
-# The current image still pins a different TE_FL_PREFER in its ENV, so the
-# option below passes it explicitly; drop it once the image is rebuilt.
+# The dated image has this default too; keep the CI dispatch order explicit.
 container_options: >-
   --privileged 
   --gpus all 
@@ -129,6 +128,7 @@ test_matrix:
 # Exact paths or directory prefixes (ending in /) owned by this platform.
 # Shared and unknown code paths conservatively trigger all platforms.
 paths_watch:
+  - docker/cuda/
   - .github/configs/cuda.yml
   - .github/scripts/setup_cuda.sh
   - tests/plugin/backend/cuda/
