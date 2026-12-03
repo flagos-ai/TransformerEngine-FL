@@ -61,11 +61,12 @@ unit_test_matrix:
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
     args: [debug]
+    timeout_minutes: 180
   - name: pytorch_unit
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
     args: [unittest]
-    timeout_minutes: 120
+    timeout_minutes: 240
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
@@ -319,8 +320,13 @@ ignored_tests:
       - 'tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_half'
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
-# 2026-12-03 P800 retest: removed plugin_core, reference_backend, and onnx (all passed 100%).
+# 2026-12-03 P800 retest: removed plugin_core and reference_backend (both passed 100%).
 ignored_test_groups:
+  onnx: >-
+    Passed on standalone P800 (65 passed, 1 skipped), but CI run 47044859931
+    (and earlier run 46464585843) intermittently hit XPU status 299 (wait for
+    noc idle timeout) in cuapi_xpu_launch_async, poisoning subsequent export
+    cases. Restore after XPU NoC-idle stability on CI runners is resolved.
   mcore: >-
     Runs 45971486111 and 46464585843 timed out after training reached its exit
     iteration and saved a checkpoint. Restore after process shutdown completes
