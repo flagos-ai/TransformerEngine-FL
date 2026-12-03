@@ -241,13 +241,9 @@ ignored_tests:
       - tests/pytorch/test_mhc.py::test_mhc_sinkhorn
       - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv
       - tests/pytorch/test_multi_tensor.py::test_multi_tensor_l2norm
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_bfloat16_input
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_float32_input
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_ignore_idx_reduced_loss
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_label_smoothing
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_non_reduced_loss
-      - tests/pytorch/test_cross_entropy.py::TestParallelCrossEntropy::test_swapped_input
+      # Triton compilation exhausts KunlunXin uni_sram across cross_entropy cases
+      # (2026-12-03 filtered CI run: 26 failed under new function names).
+      - tests/pytorch/test_cross_entropy.py
       - tests/pytorch/test_permutation.py
       # 2026-12-03 P800 retest: 44/45 passed; only params_dtype1 RoPE NaN remains.
       - 'tests/pytorch/test_qk_norm.py::test_qk_norm_functionality[params_dtype1-1e-06-self-LayerNorm]'
