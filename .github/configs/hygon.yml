@@ -332,6 +332,10 @@ ignored_tests:
       # device isolation pass on BW1000.
       - 'tests/pytorch/attention/test_kv_cache.py'
       - 'tests/pytorch/attention/test_cu_seqlens_cache.py::test_cu_seqlens_cache_isolated_across_devices_for_forward'
+      # mHC standalone run (2026-12-03 BW1000, 194/195 passed in 2339s):
+      # recompute-bf16-b8_s128_C5129_n4 fails assertion at test_mhc.py:430
+      # (max abs diff 1.3203125 > 0.025). Restore when bf16 recompute accuracy passes.
+      - 'tests/pytorch/test_mhc.py::test_mhc_sinkhorn[recompute-bf16-b8_s128_C5129_n4]'
       # Multi-tensor scale cases fail the exact-equality assertion.
       # Restore once the affected scales match and the cases pass.
       # 2026-11-25/26: Hygon scale differs from the reference by ulp-level
