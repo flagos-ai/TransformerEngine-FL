@@ -59,9 +59,6 @@ if not torch.npu.is_available():
 print("NPU device count:", torch.npu.device_count())
 PY
 
-echo "===== Install test dependencies ====="
-python3 -m pip install nvdlfw-inspect --quiet
-
 echo "===== Ensure TransformerEngineNPU vendor wheel ====="
 if python3 - <<'PY'
 import importlib.util
@@ -92,7 +89,9 @@ echo "===== Install TransformerEngine-FL Python/plugin layer ====="
 cd "$WORKSPACE"
 git submodule update --init --recursive
 python3 -m pip uninstall -y transformer_engine transformer_engine_torch || true
-TE_FL_SKIP_CUDA=1 python3 setup.py install
+# Resolve project runtime and test dependencies from setup.py metadata.
+# Reuse the runtime toolchain instead of creating an isolated CUDA/JAX build env.
+TE_FL_SKIP_CUDA=1 python3 -m pip install --no-build-isolation ".[test]"
 
 echo "===== Verify TransformerEngine installation ====="
 python3 tests/pytorch/test_sanity_import.py
