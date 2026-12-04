@@ -2,10 +2,11 @@
 # Build from the repository root. Supply the three official Torch-2.10 wheels
 # from the accepted MetaX MACA 3.8 archive as an external build context:
 # TAG=v2.17.0-metax-ci-$(date +%Y%m%d%H%M)
-# docker build --target ci --build-context metax_wheels=/path/to/official/wheels \
+# docker build --target test --build-context metax_wheels=/path/to/official/wheels \
 #   -f docker/metax/Dockerfile -t harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:${TAG} .
 ARG METAX_BASE_IMAGE=harbor.baai.ac.cn/flagos-runtime/flagos-runtime-metax-maca3.8.1.3:2.3.0@sha256:5f50cffe62f0e142b35f3058e9b869441d5cdffbd5bbb90ae37ced43d54ce628
-FROM ${METAX_BASE_IMAGE} AS ci
+# ---------- base stage ----------
+FROM ${METAX_BASE_IMAGE} AS base
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG PYPI_INDEX=https://mirrors.cloud.tencent.com/pypi/simple
@@ -56,6 +57,9 @@ RUN cd /tmp/metax-wheels \
         'pytest==8.2.1' \
     && rm -rf /tmp/metax-wheels
 
+# ---------- dev stage ----------
+FROM base AS dev
+
 # CI-specific test/build tools; vendor runtime and test dependencies are owned
 # by the vendor wheel above. Keep the CI install target separate from /flagos.
 RUN /flagos/bin/python -m venv --system-site-packages /opt/te-ci \
@@ -77,7 +81,10 @@ RUN ln -s "$(python -c 'import sys; print(sys.base_prefix)')/bin/python3-config"
         ln -s /opt/maca/tools/cu-bridge/bin/gnu /opt/maca/bin/gnu; fi \
     && python3-config --extension-suffix
 
-# Verify package metadata without requiring GPUs at image build time.
+# ---------- test stage ----------
+FROM dev AS test
+
+# Verify the complete CI environment without requiring GPUs at build time.
 RUN python -m pip check \
     && python - <<'PY_VERIFY'
 from importlib import metadata, util
