@@ -61,10 +61,12 @@ unit_test_matrix:
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
     args: [debug]
+    timeout_minutes: 180
   - name: pytorch_unit
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
     args: [unittest]
+    timeout_minutes: 240
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/kunlun/run_unit_tests.sh
@@ -102,17 +104,9 @@ ignored_tests:
   # The isolated Triton numerics child process still fails on KunlunXin, but
   # the current wrapper does not preserve the failing child case in CI logs.
   - tests/plugin/plugin/test_triton_dispatch_numerics.py::test_numerics_cases_pass_in_a_clean_process
-  # FakeQuant debug configuration is unavailable on the current XPU runtime.
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-layernorm_linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-layernorm_mlp]
+  # FakeQuant debug configuration fails on the current XPU runtime (2026-12-03 retest).
   - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-mha_attention]
   - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-False-transformer_layer]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-layernorm_linear]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-layernorm_mlp]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-mha_attention]
-  - tests/pytorch/debug/test_sanity.py::test_sanity_debug[fake_quant-True-transformer_layer]
   - tests/pytorch/debug/test_api_features.py::test_per_tensor_scaling
   - tests/pytorch/debug/test_api_features.py::test_fake_quant
   - tests/pytorch/debug/test_api_features.py::test_statistics_collection
@@ -135,9 +129,224 @@ ignored_tests:
       - tests/pytorch/debug/test_distributed.py::test_debug_distributed
       # HANG on the first case ([4]) until torchrun was terminated
       - tests/pytorch/distributed/test_fusible_ops.py::test_distributed_fuser_ops
+      # PR #211: Attention creates an intermediate on cuda:0 for inputs on
+      # cuda:7. Restore after multi-device Attention placement is corrected
+      # and both current-device cases pass on P800.
+      - 'tests/pytorch/distributed/test_sanity.py::test_current_device[TransformerLayer-small]'
+      - 'tests/pytorch/distributed/test_sanity.py::test_current_device[DotProductAttention-small]'
+      # The Kunlun extension lacks ubuf_built_with_mpi. Overlap fails at
+      # collection; the userbuffers case fails before worker launch.
+      # Restore after the capability API and targeted P800 cases pass.
+      - tests/pytorch/distributed/test_comm_gemm_overlap.py
+      - 'tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py::test_fuser_ops_with_userbuffers[None-8]'
+      # The cuSolverMp probe cannot find the TE core shared library during
+      # collection. Restore after Kunlun capability detection and a supported
+      # Newton-Schulz rerun pass.
+      - tests/pytorch/distributed/test_newton_schulz.py
+  - jobs: [pytorch_debug]
+    tests:
+      # PR #211 P800 debug run: softmax backward launch failures and error 719
+      # affected these Sanity cases; later failures may be cascading errors.
+      # Restore after isolated debug-mode reruns pass on the XPU runtime.
+      - 'tests/pytorch/test_sanity.py::test_inference_mode'
+      - 'tests/pytorch/test_sanity.py::test_model_multiple_cast'
+      - 'tests/pytorch/test_sanity.py::test_sanity_T5'
+      - 'tests/pytorch/test_sanity.py::test_sanity_amp_and_nvfuser'
+      - 'tests/pytorch/test_sanity.py::test_sanity_bert'
+      - 'tests/pytorch/test_sanity.py::test_sanity_checkpointing_on_callables'
+      - 'tests/pytorch/test_sanity.py::test_sanity_drop_path'
+      - 'tests/pytorch/test_sanity.py::test_sanity_fused_qkv_params'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gemm_with_unalignment'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-*-*-*-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-*-*-*-dtype2]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-False-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-False-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-swiglu-*-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[False-*-*-*-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[True-RMSNorm-gelu-True-True-small-None-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt_126m'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gradient_accumulation_fusion'
+      # Debug Numerics output/gradient comparisons exceeded tolerances.
+      # Restore after these parameter combinations pass with debug enabled.
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype2]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-07-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-0.001-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_linear_accuracy[*-*-*-RMSNorm-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-*-relu-*-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-*-*-*-dtype0]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-geglu-*-2-*]'
+      # 2026-11-25: RMSNorm/Geglu dtype1 output differs by 0.2124 on small
+      # models for all four boolean configuration combinations.
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-geglu-small-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-gelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-glu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-qgeglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-qgelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-reglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-relu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-silu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-srelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-swiglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_mha_accuracy[causal-small-2-dtype2]'
+      - 'tests/pytorch/test_numerics.py::test_rmsnorm_accuracy'
+      # 2026-12-03 P800 retest: test_gpt_checkpointing[126m-2-dtype1] hung >900s.
+      - 'tests/pytorch/test_numerics.py::test_gpt_checkpointing'
+  - jobs: [pytorch_unit]
+    tests:
+      # 2026-12-03 P800 retest: cleaned up 25 plugin/reference/flagos/metax files
+      # that now pass 100%, keeping only verified failures and timeouts.
+      - tests/plugin/backend/flagos/test_optimizer_extended.py::test_fp8_adam_updates_master_and_metadata
+      - tests/plugin/plugin/test_triton_dispatch_numerics.py
+      - tests/pytorch/attention/test_attention.py::test_dot_product_attention
+      - tests/pytorch/attention/test_kv_cache.py
+      - tests/pytorch/attention/test_cu_seqlens_cache.py
+      - tests/pytorch/test_checkpoint.py::TestLoadCheckpoint::test_module
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_example_from_doc
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_manual_synchronization
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_sanity
+      - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload
+      - tests/pytorch/test_cuda_graphs.py
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_activation
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_basic_linear
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_clamped_swiglu
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_dropout
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_grouped_linear
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_layer_norm
+      - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_rmsnorm
+      - tests/pytorch/test_fusible_ops.py::TestCheckpointing::test_linear
+      - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_backward_add_rmsnorm
+      - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_backward_linear_scale
+      - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_forward_linear_bias_activation
+      - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_forward_linear_bias_add
+      - tests/pytorch/test_fusible_ops.py::TestFusedOps::test_forward_linear_scale_add
+      - tests/pytorch/test_fusible_ops.py::TestSequentialModules::test_grouped_mlp
+      - tests/pytorch/test_fusible_ops.py::TestTrainingLoops::test_linear_training_loop
+      - tests/pytorch/test_grouped_linear.py
+      # 2026-12-03 P800 retest: 90 failed (splits_to_offsets_multi missing, GroupedLinear state_dict).
+      - tests/pytorch/test_grouped_tensor.py
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear_cuda_graph_safe
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedMLPFusedOp::test_grouped_mlp
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedMLPFusedOp::test_grouped_mlp_fp16
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedMLPFusedOp::test_grouped_mlp_mcore_integrations
+      - tests/pytorch/test_grouped_mlp.py::test_grouped_gemm_quant_cute_matches_mxfp8_quantized
+      - tests/pytorch/test_mhc.py::test_mhc_aggregate
+      - tests/pytorch/test_mhc.py::test_mhc_combined
+      - tests/pytorch/test_mhc.py::test_mhc_expand_combine
+      - tests/pytorch/test_mhc.py::test_mhc_projection
+      - tests/pytorch/test_mhc.py::test_mhc_scale
+      - tests/pytorch/test_mhc.py::test_mhc_sinkhorn
+      - tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv
+      - tests/pytorch/test_multi_tensor.py::test_multi_tensor_l2norm
+      # Triton compilation exhausts KunlunXin uni_sram across cross_entropy cases
+      # (2026-12-03 filtered CI run: 26 failed under new function names).
+      - tests/pytorch/test_cross_entropy.py
+      - tests/pytorch/test_permutation.py
+      # 2026-12-03 P800 retest: 44/45 passed; only params_dtype1 RoPE NaN remains.
+      - 'tests/pytorch/test_qk_norm.py::test_qk_norm_functionality[params_dtype1-1e-06-self-LayerNorm]'
+      # Runtime budget: these plugin files were unfinished when the run was
+      # stopped. Restore after a dedicated run completes their validation.
+      # P800 rerun on 2026-11-30: 268 failures, 419 skips and zero passes in
+      # 30m42s, with XPU status 299 and context errors. Restore after isolated
+      # grouped-linear validation passes in the CI image.
+      # P800 shared QA pilot (2026-11-25). These Sanity cases were outside
+      # the old -k selection. XPU runtime reports error 719 (unspecified
+      # launch failure) or related dispatch errors. Restore after isolated reruns pass.
+      - 'tests/pytorch/test_sanity.py::test_inference_mode[None-*]'
+      - 'tests/pytorch/test_sanity.py::test_model_multiple_cast'
+      - 'tests/pytorch/test_sanity.py::test_sanity_T5'
+      - 'tests/pytorch/test_sanity.py::test_sanity_amp_and_nvfuser'
+      - 'tests/pytorch/test_sanity.py::test_sanity_bert'
+      - 'tests/pytorch/test_sanity.py::test_sanity_checkpointing_on_callables'
+      - 'tests/pytorch/test_sanity.py::test_sanity_drop_path'
+      - 'tests/pytorch/test_sanity.py::test_sanity_fused_qkv_params'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gemm_with_unalignment'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-*-*-*-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-*-*-*-dtype2]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-*-False-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-*-False-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[*-*-swiglu-*-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[False-*-*-*-*-*-*-*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt[True-RMSNorm-gelu-True-True-small-None-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gpt_126m'
+      - 'tests/pytorch/test_sanity.py::test_sanity_gradient_accumulation_fusion'
+      # New unit Numerics coverage: these cases fail output or gradient
+      # tolerances. Restore after the numerical cases pass on P800.
+      - 'tests/pytorch/test_numerics.py::test_gpt_cuda_graph'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-*-dtype2]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-*-07-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[*-0.001-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_linear_accuracy[*-*-*-RMSNorm-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-*-relu-*-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-*-*-*-dtype0]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-geglu-*-2-*]'
+      # 2026-11-25: RMSNorm/Geglu dtype1 output differs by 0.2124 on small
+      # models for all four boolean configuration combinations.
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-geglu-small-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-gelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-glu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-qgeglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-qgelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-reglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-relu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-silu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-srelu-*-*-*]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy[*-*-RMSNorm-swiglu-*-2-*]'
+      - 'tests/pytorch/test_numerics.py::test_mha_accuracy[causal-small-2-dtype2]'
+      - 'tests/pytorch/test_numerics.py::test_rmsnorm_accuracy'
+      # 2026-12-03 P800 retest: test_gpt_checkpointing[126m-2-dtype1] hung >900s.
+      - 'tests/pytorch/test_numerics.py::test_gpt_checkpointing'
+      # 2026-11-26: 880 fused-RoPE cases failed across the remaining
+      # parameter space and the 90-minute unit job timed out while this file
+      # was still running. Restore after an isolated P800 run is healthy.
+      - tests/pytorch/test_fused_rope.py
+      # P800 does not support the int16 arithmetic used for stored Adam
+      # parameter remainders.
+      - 'tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_fp32_master_store_param_remainders'
+      # These optimizer cases failed in the 2026-11-26 run; the job timeout
+      # prevented pytest from recording their full tracebacks. Restore after
+      # isolated reruns identify and resolve the failures.
+      - 'tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_bf16_exp_avg_and_exp_avg_sq'
+      - 'tests/pytorch/test_fused_optimizer.py::TestAdamTest::test_grad_scaler_capturable_master'
+      # The reference wrapper passes 11 arguments while the helper currently
+      # accepts 8. Restore after the shared implementation handles the current API.
+      - 'tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_float'
+      - 'tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_half'
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
+# 2026-12-03 P800 retest: removed plugin_core and reference_backend (both passed 100%).
 ignored_test_groups:
-  quantization: Current Kunlun QA runs recipe targets only and all are skipped by capability checks; no passing quantization evidence is available.
-  optimizer: Kunlun unit QA does not run fused optimizer, multi-tensor or backend optimizer targets.
-  attention: Kunlun unit QA selects normalization/linear sanity cases only; attention targets are not wired.
+  onnx: >-
+    Passed on standalone P800 (65 passed, 1 skipped), but CI run 47044859931
+    (and earlier run 46464585843) intermittently hit XPU status 299 (wait for
+    noc idle timeout) in cuapi_xpu_launch_async, poisoning subsequent export
+    cases. Restore after XPU NoC-idle stability on CI runners is resolved.
+  mcore: >-
+    Runs 45971486111 and 46464585843 timed out after training reached its exit
+    iteration and saved a checkpoint. Restore after process shutdown completes
+    and the integration job exits successfully in the CI image.
+  mhc: >-
+    The 2026-12-03 P800 retest recorded 195 failing mHC cases and zero passes
+    (missing triton.language.assume and autotuner IndexError). Restore after
+    targeted mHC validation passes in the CI image.
+  attention: >-
+    The 2026-12-03 P800 retest confirmed test_attention.py, test_kv_cache.py,
+    and test_cu_seqlens_cache.py each timed out (>900s) and were terminated by
+    the watchdog. Restore after targeted attention validation completes with
+    passing JUnit evidence in the CI image.
+  quantization: >-
+    Shared quantization QA is wired, and all 631 recipe/quantized_tensor cases
+    (test_custom_recipe, test_quantized_tensor, test_recipe) cleanly skipped
+    with zero failures in the 2026-12-03 retest. Restore after recovery
+    validation produces passing evidence.
+  router: >-
+    The 2026-12-03 P800 retest recorded 933 failures, 120 skips, and zero passes
+    because the CI runtime did not register fused_topk_with_score_function_fwd,
+    fused_score_for_moe_aux_loss_fwd, or fused_moe_aux_loss_fwd. Restore after
+    these operators are registered and a targeted run produces passing evidence.

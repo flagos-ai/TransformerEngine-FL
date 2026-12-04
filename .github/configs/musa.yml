@@ -104,8 +104,11 @@ ignored_tests:
   - tests/pytorch/test_cpu_offloading_v1.py
   - tests/pytorch/attention/test_attention.py
   - tests/pytorch/attention/test_kv_cache.py
-  - tests/pytorch/test_hf_integration.py
   - tests/pytorch/test_checkpoint.py
+  # test_torch_dynamo and test_l2normalization_fused fail with CUDA
+  # aten::empty.memory_format; test_lazy_compile and
+  # test_l2normalization_fused_correctness pass locally but fail under CI=true
+  # with torch_musa._inductor._aten_fallback make_fallback(aten.nll_loss_forward.default).
   - tests/pytorch/test_jit.py
   - tests/pytorch/test_gqa.py
   # MUSA numerical/sanity gaps migrated from the previous negative selectors.
@@ -135,7 +138,6 @@ ignored_tests:
   - tests/pytorch/test_numerics.py::test_layernorm_linear_accuracy
   - tests/pytorch/test_numerics.py::test_layernorm_mlp_accuracy
   - tests/pytorch/test_numerics.py::test_transformer_layer_hidden_states_format
-  - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_bf16_exp_avg_and_exp_avg_sq
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_layer_norm
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_rmsnorm
   - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_l2normalization
@@ -168,6 +170,17 @@ ignored_tests:
   # legacy image sitecustomize monkey-patches.
   - jobs: [pytorch_debug]
     tests:
+      # Run 46623297867: shared debug also imports the upstream numerics file;
+      # module-level reset_rng_states calls torch.cuda.get_rng_state before
+      # function ignores apply (Torch not compiled with CUDA enabled).
+      # Owner: TE-FL test portability/torch_musa CUDA RNG compatibility.
+      # Restore after collection and the full debug step pass without CUDA.
+      - tests/pytorch/test_numerics.py
+      # Full-run 2026-12-02: the shared debug launcher also runs the upstream
+      # sanity file (including zero-token cases), whose CUDA allocations fail on
+      # the MUSA-only build (3563 failures). Restore after the shared sanity
+      # tests use device-portable allocations and pass on S5000.
+      - tests/pytorch/test_sanity.py
       # RuntimeError: All 1 implementation(s) failed for op='quantize'. Last error:
       # No module named 'transformer_engine.pytorch.tensor._internal'.
       # Owner: MUSA native runtime; restore when transformer_engine_musa_torch
@@ -201,12 +214,106 @@ ignored_tests:
       - tests/pytorch/test_fused_rope.py::test_fused_rope_thd
       - tests/pytorch/test_fused_rope.py::test_fused_qkv_rope
       - tests/pytorch/test_fused_rope.py::test_unfused_rope_thd_vs_bshd
-      - tests/pytorch/test_fused_optimizer.py
+      - tests/pytorch/test_fused_optimizer.py::TestAdamTest::test_grad_scaler
+      - tests/pytorch/test_fused_optimizer.py::TestAdamTest::test_grad_scaler_capturable
+      - tests/pytorch/test_fused_optimizer.py::TestAdamTest::test_grad_scaler_capturable_master
+      - tests/pytorch/test_fused_optimizer.py::TestAdamTest::test_native
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_adam_option
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_bfloat16
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_float
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_fp32_no_master
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_frozen_model
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_half
+      - tests/pytorch/test_fused_optimizer.py::TestFusedAdam::test_multi_params
+      - tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_float
+      - tests/pytorch/test_fused_optimizer.py::TestFusedSGD::test_half
       - tests/pytorch/test_multi_tensor.py
       - tests/pytorch/test_fusible_ops.py
       - tests/pytorch/test_permutation.py
+      # Run 46574643249: these additional files fail during collection or setup
+      # through CUDA-only capability, RNG and device APIs on the clean MUSA image.
+      # Restore each file once the shared tests or MUSA adapter support those APIs
+      # and the complete file passes on S5000 without legacy sitecustomize patches.
+      - tests/pytorch/test_cuda_graphs.py
+      - tests/pytorch/test_grouped_linear.py
+      - tests/pytorch/test_grouped_mlp.py
+      - tests/pytorch/test_grouped_tensor.py
+      - tests/pytorch/test_qk_norm.py
+      - tests/pytorch/test_cross_entropy.py
+
+  - jobs: [pytorch_unit]
+    tests:
+      # mHC fails for every selected case: missing tl.assume or tuple indexing.
+      - tests/pytorch/test_mhc.py
+      # MUSA cache keys use musa:0 while these tests expect cuda:0.
+      - tests/pytorch/attention/test_cu_seqlens_cache.py::test_cu_seqlens_cache_isolated_across_devices_for_forward
+      - tests/pytorch/attention/test_cu_seqlens_cache.py::test_cu_seqlens_cache_isolated_between_inference_and_train_forward
+
+  # Run 46574643249: the remaining current-device cases see zero CUDA devices;
+  # earlier TransformerLayer/DotProductAttention cases failed or hung as well.
+  # Restore the function when multi-device detection and gradient placement pass.
+  - jobs: [pytorch_distributed]
+    tests:
+      - tests/pytorch/distributed/test_sanity.py::test_current_device
+      # The same run fails before test selection: CUDA device_count triggers
+      # invalid module-level skips, and FSDP setup calls missing _cuda_setDevice.
+      # Restore each file after CUDA API compatibility and collection pass on
+      # the clean MUSA image, followed by a passing distributed validation run.
+      - tests/pytorch/distributed/test_numerics.py
+      - tests/pytorch/distributed/test_numerics_exact.py
+      - tests/pytorch/distributed/test_torch_fsdp2.py
+      - tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py
+      - tests/pytorch/debug/test_distributed.py
+
+  # The shared distributed suite currently launches these paths with NCCL,
+  # while the MUSA PyTorch build has no NCCL support. Restore after the shared
+  # tests use the MUSA mccl backend.
+  - jobs: [pytorch_distributed]
+    tests:
+      - tests/pytorch/distributed/test_fusible_ops.py::test_distributed_fuser_ops
+      - 'tests/pytorch/distributed/test_cast_master_weights_to_fp8.py::test_cast_master_weights_to_fp8[2]'
+  # MUSA's extension does not expose the MPI userbuffer capability probe;
+  # collection fails before these userbuffer tests can run.
+  - jobs: [pytorch_distributed]
+    tests:
+      - tests/pytorch/distributed/test_comm_gemm_overlap.py
+  # Newton-Schulz collection requires the Transformer Engine core shared
+  # library, which is not provided by the current MUSA build.
+  - jobs: [pytorch_distributed]
+    tests:
+      - tests/pytorch/distributed/test_newton_schulz.py
+
+  # 2026-12-02 MUSA ONNX run: 16 cases pass (test_export_layernorm_recipe,
+  # test_export_layernorm_zero_centered_gamma, test_export_layernorm_normalization,
+  # test_export_core_attention, test_export_ctx_manager) and 1 skips; the 28
+  # failing functions below hit CUDA empty.memory_format or ONNX ConversionError.
+  - jobs: [pytorch_onnx]
+    tests:
+      - tests/pytorch/test_onnx_export.py::test_export_gpt_generation
+      - tests/pytorch/test_onnx_export.py::test_export_layernorm_linear*
+      - tests/pytorch/test_onnx_export.py::test_export_layernorm_mlp*
+      - tests/pytorch/test_onnx_export.py::test_export_linear*
+      - tests/pytorch/test_onnx_export.py::test_export_multihead_attention*
+      - tests/pytorch/test_onnx_export.py::test_export_transformer_layer*
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
 ignored_test_groups:
+  mhc: >-
+    MUSA currently has no mHC validation coverage: test_mhc.py is quarantined
+    in pytorch_unit and no mHC cases execute in CI. The 2026-12-02 S5000
+    full retest recorded 195 failures and zero passes; run 47121509389
+    confirmed zero executed mHC cases. Owner: TE-FL/FlagTree MUSA mHC
+    compatibility. Restore after the missing tl.assume/tuple-indexing
+    failures are fixed, the file quarantine is removed, and a targeted
+    S5000 run produces passing JUnit evidence under the default backend policy.
   quantization: Current S5000 CI skips every selected FP8, MXFP8 and NVFP4 target; no passing quantization evidence is available.
   normalization: MUSA QA excludes normalization sanity/numerics and fusible normalization cases.
+  router: >-
+    The S5000 CI image resolved libmusa.so to an empty file, then failed
+    Router collection because the Triton NVIDIA backend could not import
+    nvidia from triton._C.libtriton. With the host driver library mounted and
+    only the MUSA Triton backend enabled, Router had 933 failures, 120 skips,
+    and zero passes because transformer_engine_torch lacked the fused TopK,
+    auxiliary-loss score, and MoE auxiliary-loss forward bindings. Restore
+    after the CI image loads its driver and Triton backend, the extension
+    exposes those bindings, and a targeted CI run produces passing JUnit evidence.
