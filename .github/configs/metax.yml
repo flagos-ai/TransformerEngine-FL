@@ -7,7 +7,7 @@ display_name: 'Metax Tests'
 checkout_submodules: recursive
 
 # Built from the MACA 3.8.1.3 Runtime using docker/metax/Dockerfile.
-ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-metax-ci-202612042120
+ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-metax-ci-202612042126
 
 # Runner labels for self-hosted Metax node
 # runner_labels:
