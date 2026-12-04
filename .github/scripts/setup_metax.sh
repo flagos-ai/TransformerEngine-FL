@@ -40,10 +40,10 @@ for package in (
     print(f"{package}=={metadata.version(package)}")
 # Fail before running tests if a runner reused the previous image tag.
 expected = {
-    "torch": "2.8.0+metax3.7.2.0",
-    "triton": "3.0.0+metax3.7.2.0",
-    "flash-attn": "2.6.3+metax3.7.2.0torch2.8",
-    "apex": "0.1+metax3.7.2.0",
+    "torch": "2.10.0+metax3.8.1.0",
+    "triton": "3.6.0+metax3.8.1.0",
+    "flash-attn": "2.6.3+metax3.8.1.0torch2.10",
+    "apex": "0.1+metax3.8.1.0",
     "onnxscript": "0.7.2",
     "onnx-ir": "1.1.0",
 }
@@ -54,12 +54,25 @@ for package, version in expected.items():
 CHECK
 
 echo "===== Install checked-out TE-FL Python/plugin layer ====="
-# Run outside the source tree so generated egg-info cannot shadow the image's
-# installed distribution during uninstall. The isolated vendor TE is retained.
-(cd /tmp && PYTHONPATH= python3 -m pip uninstall -y transformer_engine)
+# Keep the vendor wheel in the Runtime environment and install only the
+# checkout into /opt/te-ci. Refuse a shared target rather than overwrite it.
+python3 - <<'CHECK'
+import os
+import sysconfig
+from pathlib import Path
+
+home = Path(os.environ["TE_METAX_TE_HOME"]).resolve()
+pkg = home / "transformer_engine" if (home / "transformer_engine").is_dir() else home
+if pkg == (Path(sysconfig.get_path("purelib")) / "transformer_engine").resolve():
+    raise RuntimeError("The CI install target overlaps the vendor TE package")
+if not list(pkg.glob("transformer_engine_torch*.so")):
+    raise RuntimeError(f"MetaX native extension not found under {pkg}")
+CHECK
+# Run outside the source tree so generated egg-info cannot shadow the
+# installed distribution. pip will retain packages outside this CI venv.
+(cd /tmp && PYTHONPATH= TE_FL_SKIP_CUDA=1 NVTE_SKIP_SUBMODULE_CHECKS_DURING_BUILD=1 \
+    python3 -m pip install --no-deps --no-build-isolation "$WORKSPACE")
 cd "$WORKSPACE"
-TE_FL_SKIP_CUDA=1 NVTE_SKIP_SUBMODULE_CHECKS_DURING_BUILD=1 \
-    python3 -m pip install --no-deps --no-build-isolation .
 
 echo "===== Verify MetaX runtime ====="
 python3 - <<'CHECK'
@@ -73,9 +86,10 @@ if not torch.cuda.is_available():
     raise RuntimeError("MetaX GPU runtime is not available")
 if not MetaxBackend().is_available():
     raise RuntimeError("TransformerEngine MetaX native backend is not available")
-from transformer_engine_metax.pytorch.attention.dot_product_attention.backends import FlashAttention
 assert sys.modules["transformer_engine_torch"] is transformer_engine_torch
-print("MetaX attention:", FlashAttention.__module__)
+# The default CI excludes unsupported Attention targets. Check native
+# loading here; vendor Attention coverage is tracked separately.
+print("MetaX extension:", MetaxBackend()._get_tex().__file__)
 print("MetaX device:", torch.cuda.get_device_name())
 CHECK
 python3 tests/pytorch/test_sanity_import.py
