@@ -27,26 +27,83 @@ ENV TE_FL_SKIP_CUDA=1 NVTE_FRAMEWORK=pytorch NVTE_WITH_CUDA=0 \
 
 ARG NPU_WHEEL_URL
 
-# Freeze the runtime's core versions before installing application dependencies.
-# The base image digest fixes these versions; pip must not replace them later.
-RUN python -c 'from importlib import metadata; from pathlib import Path; import json; \
-    path = Path("/opt/te-image"); path.mkdir(parents=True, exist_ok=True); \
-    protected = ("torch", "torch-npu", "torchaudio", "torchvision", "numpy", "flag-gems", "flagcx", "flagtree"); \
-    (path / "constraints.txt").write_text("".join(f"{name}=={metadata.version(name)}\n" for name in protected)); \
-    packages = {d.metadata["Name"]: d.version for d in metadata.distributions()}; \
-    (path / "runtime-packages.json").write_text(json.dumps(packages, indent=2) + "\n")'
+# Keep the tested dependency pins inline so this Dockerfile is self-contained.
+RUN mkdir -p /opt/te-image && printf '%s\n' \
+    'torch==2.10.0+cpu' \
+    'torch-npu==2.10.0' \
+    'torchaudio==2.10.0+cpu' \
+    'torchvision==0.25.0+cpu' \
+    'numpy==1.26.4' \
+    'flag-gems==5.4.0' \
+    'flagcx==0.14.0+cann9.0.0.910c' \
+    'flagtree==0.7.0+ascend3.5' \
+    > /opt/te-image/constraints.txt \
+    && printf '%s\n' \
+    'absl-py==2.5.1' \
+    'annotated-doc==0.0.7' \
+    'annotated-types==0.8.0' \
+    'anyio==4.16.0' \
+    'build==1.6.1' \
+    'click==8.5.1' \
+    'cloudpickle==3.1.3' \
+    'coverage==7.18.0' \
+    'einops==0.8.2' \
+    'expecttest==0.3.0' \
+    'flatbuffers==25.12.19' \
+    'h11==0.16.0' \
+    'hf-xet==1.8.0' \
+    'httpcore2==2.17.0' \
+    'httpx2==2.17.0' \
+    'huggingface-hub==2.5.0' \
+    'importlib-metadata==10.2.0' \
+    'iniconfig==2.3.1' \
+    'lazy-importer==0.1.0' \
+    'markdown==3.11.4' \
+    'markdown-it-py==4.3.0' \
+    'mdurl==0.1.2' \
+    'ml-dtypes==0.5.4' \
+    'nvdlfw-inspect==0.2.2' \
+    'onnx==1.23.2' \
+    'onnx-ir==1.1.0' \
+    'onnxruntime==1.32.0' \
+    'onnxruntime-extensions==0.15.2' \
+    'onnxscript==0.7.2' \
+    'pluggy==1.7.0' \
+    'pydantic==2.14.4' \
+    'pydantic-core==2.50.5' \
+    'pygments==2.21.0' \
+    'pyproject-hooks==1.3.3' \
+    'pytest==8.2.1' \
+    'pytest-cov==7.1.0' \
+    'regex==2026.11.30' \
+    'rich==15.0.0' \
+    'safetensors==0.8.0' \
+    'shellingham==1.5.4' \
+    'six==1.17.0' \
+    'tensorboard==2.21.0' \
+    'tensorboard-data-server==0.7.2' \
+    'tokenizers==0.23.3' \
+    'torchao==0.13.0' \
+    'tornado==6.6.1' \
+    'tqdm==4.70.1' \
+    'transformers==5.24.1' \
+    'truststore==0.10.5' \
+    'typer==0.29.3' \
+    'typing-inspection==0.4.5' \
+    'werkzeug==3.1.9' \
+    'zipp==4.1.2' \
+    > /opt/te-image/requirements-ci.txt
 
-# Install the native TE-NPU wheel and its validated Python dependencies.
+# Record runtime packages before adding the native TE-NPU wheel or CI tools.
+RUN python -c 'from importlib import metadata; import json, pathlib; \
+    packages = {d.metadata["Name"]: d.version for d in metadata.distributions()}; \
+    pathlib.Path("/opt/te-image/runtime-packages.json").write_text(json.dumps(packages, indent=2) + "\n")'
+
+# Install native TE-NPU and its Python dependencies; constrain transitive versions
+# to the validated CI environment without installing the full CI toolset yet.
 RUN python -m pip install --no-cache-dir --report /opt/te-image/pip-install-base.json \
-        "${NPU_WHEEL_URL}" \
-        annotated-types==0.8.0 \
-        einops==0.8.2 \
-        importlib-metadata==10.2.0 \
-        lazy-importer==0.1.0 \
-        pydantic==2.14.4 \
-        pydantic-core==2.50.5 \
-        typing-inspection==0.4.5 \
-        zipp==4.1.2
+        -c /opt/te-image/requirements-ci.txt \
+        "${NPU_WHEEL_URL}" einops==0.8.2 importlib-metadata==10.2.0
 
 # The uv-managed Python includes this helper outside the venv's PATH.
 RUN python -c 'from pathlib import Path; import sys; \
@@ -62,53 +119,9 @@ CMD ["bash"]
 FROM base AS dev
 
 # Install the validated build/test tools, ONNX and model integration dependencies.
-# Existing core runtime packages are kept by PIP_CONSTRAINT.
+# Existing runtime packages are kept by PIP_CONSTRAINT; versions are pinned above.
 RUN python -m pip install --no-cache-dir --report /opt/te-image/pip-install.json \
-        absl-py==2.5.1 \
-        annotated-doc==0.0.7 \
-        anyio==4.16.0 \
-        build==1.6.1 \
-        click==8.5.1 \
-        cloudpickle==3.1.3 \
-        coverage==7.18.0 \
-        expecttest==0.3.0 \
-        flatbuffers==25.12.19 \
-        h11==0.16.0 \
-        hf-xet==1.8.0 \
-        httpcore2==2.17.0 \
-        httpx2==2.17.0 \
-        huggingface-hub==2.5.0 \
-        iniconfig==2.3.1 \
-        markdown==3.11.4 \
-        markdown-it-py==4.3.0 \
-        mdurl==0.1.2 \
-        ml-dtypes==0.5.4 \
-        nvdlfw-inspect==0.2.2 \
-        onnx==1.23.2 \
-        onnx-ir==1.1.0 \
-        onnxruntime==1.32.0 \
-        onnxruntime-extensions==0.15.2 \
-        onnxscript==0.7.2 \
-        pluggy==1.7.0 \
-        pygments==2.21.0 \
-        pyproject-hooks==1.3.3 \
-        pytest==8.2.1 \
-        pytest-cov==7.1.0 \
-        regex==2026.11.30 \
-        rich==15.0.0 \
-        safetensors==0.8.0 \
-        shellingham==1.5.4 \
-        six==1.17.0 \
-        tensorboard==2.21.0 \
-        tensorboard-data-server==0.7.2 \
-        tokenizers==0.23.3 \
-        torchao==0.13.0 \
-        tornado==6.6.1 \
-        tqdm==4.70.1 \
-        transformers==5.24.1 \
-        truststore==0.10.5 \
-        typer==0.29.3 \
-        werkzeug==3.1.9
+        -r /opt/te-image/requirements-ci.txt
 
 
 # ---------- test stage ----------
