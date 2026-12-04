@@ -1,7 +1,0 @@
-*
-!Dockerfile
-!requirements-ci.txt
-!official-wheels.json
-!official-wheels.sha256
-!wheels/
-!wheels/*.whl
