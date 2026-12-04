@@ -1,13 +1,31 @@
-# Build from the repository root with --target ci.
-ARG ASCEND_BASE_IMAGE=harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0-910c@sha256:a6798547d9f766c600d8710271d517f3a25a1035726c59949b8b5b452d081f9a
-FROM ${ASCEND_BASE_IMAGE} AS ci
+# Copyright 2026 FlagOS Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
-# Bash loads the runtime's BASH_ENV: CANN setup, /flagos/bin and /opt/flagtree.
+ARG BUILD_BASE_IMAGE=harbor.baai.ac.cn/flagos-runtime/flagos-runtime-ascend-cann9.0.0-910c@sha256:a6798547d9f766c600d8710271d517f3a25a1035726c59949b8b5b452d081f9a
+ARG NPU_WHEEL_URL=https://resource.flagos.net/repository/flagos-pypi-ascend/packages/transformer-engine-npu/2.13.0/transformer_engine_npu-2.13.0-py3-none-any.whl#sha256=fea5251fb8d151a0bb38fd951fb4d83d7ddf970e95b2235af3d8e8a15855cd6a
+
+# ---------- base stage ----------
+FROM ${BUILD_BASE_IMAGE} AS base
+
+# Bash loads CANN, /flagos/bin and the default /opt/flagtree compiler via BASH_ENV.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV TE_FL_SKIP_CUDA=1 NVTE_FRAMEWORK=pytorch NVTE_WITH_CUDA=0 \
     NVTE_WITH_MACA=0 NVTE_WITH_NCCL_EP=0 TE_WITH_NCCL=0 \
     TE_FL_PREFER=flagos TE_FL_REQUIRE_NPU_VENDOR=1 \
     PIP_CONSTRAINT=/opt/te-image/constraints.txt PIP_PROGRESS_BAR=off
+
+ARG NPU_WHEEL_URL
 
 # Keep the tested dependency pins inline so this Dockerfile is self-contained.
 RUN mkdir -p /opt/te-image && printf '%s\n' \
@@ -75,18 +93,40 @@ RUN mkdir -p /opt/te-image && printf '%s\n' \
     'werkzeug==3.1.9' \
     'zipp==4.1.2' \
     > /opt/te-image/requirements-ci.txt
-ARG NPU_WHEEL_URL=https://resource.flagos.net/repository/flagos-pypi-ascend/packages/transformer-engine-npu/2.13.0/transformer_engine_npu-2.13.0-py3-none-any.whl#sha256=fea5251fb8d151a0bb38fd951fb4d83d7ddf970e95b2235af3d8e8a15855cd6a
+
+# Record runtime packages before adding the native TE-NPU wheel or CI tools.
 RUN python -c 'from importlib import metadata; import json, pathlib; \
     packages = {d.metadata["Name"]: d.version for d in metadata.distributions()}; \
     pathlib.Path("/opt/te-image/runtime-packages.json").write_text(json.dumps(packages, indent=2) + "\n")'
-RUN python -m pip install --no-cache-dir --report /opt/te-image/pip-install.json \
-        -r /opt/te-image/requirements-ci.txt "${NPU_WHEEL_URL}"
+
+# Install native TE-NPU and its Python dependencies; constrain transitive versions
+# to the validated CI environment without installing the full CI toolset yet.
+RUN python -m pip install --no-cache-dir --report /opt/te-image/pip-install-base.json \
+        -c /opt/te-image/requirements-ci.txt \
+        "${NPU_WHEEL_URL}" einops==0.8.2 importlib-metadata==10.2.0
 
 # The uv-managed Python includes this helper outside the venv's PATH.
 RUN python -c 'from pathlib import Path; import sys; \
     target = Path(sys.base_prefix) / "bin/python3-config"; assert target.is_file(), target; \
     link = Path(sys.prefix) / "bin/python3-config"; link.exists() or link.symlink_to(target)' \
     && command -v python3-config && python3-config --extension-suffix
+
+WORKDIR /workspace
+CMD ["bash"]
+
+
+# ---------- dev stage ----------
+FROM base AS dev
+
+# Install the validated build/test tools, ONNX and model integration dependencies.
+# Existing runtime packages are kept by PIP_CONSTRAINT; versions are pinned above.
+RUN python -m pip install --no-cache-dir --report /opt/te-image/pip-install.json \
+        -r /opt/te-image/requirements-ci.txt
+
+
+# ---------- test stage ----------
+FROM dev AS test
+
 # Verify metadata without importing torch: image builds do not need host devices.
 RUN python -c 'from importlib import metadata, util; from pathlib import Path; import json; \
     assert metadata.version("transformer-engine-npu") == "2.13.0"; \
@@ -97,5 +137,11 @@ RUN python -c 'from importlib import metadata, util; from pathlib import Path; i
 
 # CI installs the checked-out TE-FL source via .github/scripts/setup_ascend.sh.
 # Leave TE_FL_STRICT / TE_FL_PER_OP unset to retain normal fallback behavior.
-WORKDIR /workspace
-CMD ["bash"]
+LABEL maintainer="FlagOS Contributors" \
+      description="FlagOS TransformerEngine-FL Ascend CI environment with native TE-NPU" \
+      org.opencontainers.image.version="2.17.0"
+
+
+# ---------- ci stage ----------
+# Preserve the existing docker build --target ci interface.
+FROM test AS ci
