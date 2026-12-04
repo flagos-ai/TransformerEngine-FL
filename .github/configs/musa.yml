@@ -298,6 +298,14 @@ ignored_tests:
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
 ignored_test_groups:
+  mhc: >-
+    MUSA currently has no mHC validation coverage: test_mhc.py is quarantined
+    in pytorch_unit and no mHC cases execute in CI. The 2026-12-02 S5000
+    full retest recorded 195 failures and zero passes; run 47121509389
+    confirmed zero executed mHC cases. Owner: TE-FL/FlagTree MUSA mHC
+    compatibility. Restore after the missing tl.assume/tuple-indexing
+    failures are fixed, the file quarantine is removed, and a targeted
+    S5000 run produces passing JUnit evidence under the default backend policy.
   quantization: Current S5000 CI skips every selected FP8, MXFP8 and NVFP4 target; no passing quantization evidence is available.
   normalization: MUSA QA excludes normalization sanity/numerics and fusible normalization cases.
   router: >-
