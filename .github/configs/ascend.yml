@@ -6,7 +6,7 @@ display_name: 'Huawei Ascend NPU'
 checkout_submodules: recursive
 
 # CI image for the Ascend environment
-ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-ci
+ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-ascend-ci-202612042108
 
 # Runner labels for the self-hosted Ascend node
 runner_labels:
@@ -85,6 +85,7 @@ device_types:
 paths_watch:
   - .github/configs/ascend.yml
   - .github/scripts/setup_ascend.sh
+  - docker/ascend/
   - tests/plugin/backend/ascend/
   - transformer_engine/plugin/core/backends/vendor/npu/
   - tests/plugin/backend/npu/
