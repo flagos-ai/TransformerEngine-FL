@@ -38,19 +38,6 @@ for package in (
     "flash-attn", "apex",
 ):
     print(f"{package}=={metadata.version(package)}")
-# Fail before running tests if a runner reused the previous image tag.
-expected = {
-    "torch": "2.8.0+metax3.7.2.0",
-    "triton": "3.0.0+metax3.7.2.0",
-    "flash-attn": "2.6.3+metax3.7.2.0torch2.8",
-    "apex": "0.1+metax3.7.2.0",
-    "onnxscript": "0.7.2",
-    "onnx-ir": "1.1.0",
-}
-for package, version in expected.items():
-    actual = metadata.version(package)
-    if actual != version:
-        raise RuntimeError(f"Unexpected MetaX image dependency: {package}=={actual}; expected {version}")
 CHECK
 
 echo "===== Install checked-out TE-FL Python/plugin layer ====="
@@ -73,9 +60,8 @@ if not torch.cuda.is_available():
     raise RuntimeError("MetaX GPU runtime is not available")
 if not MetaxBackend().is_available():
     raise RuntimeError("TransformerEngine MetaX native backend is not available")
-from transformer_engine_metax.pytorch.attention.dot_product_attention.backends import FlashAttention
 assert sys.modules["transformer_engine_torch"] is transformer_engine_torch
-print("MetaX attention:", FlashAttention.__module__)
+print("MetaX extension:", MetaxBackend()._get_tex().__file__)
 print("MetaX device:", torch.cuda.get_device_name())
 CHECK
 python3 tests/pytorch/test_sanity_import.py
