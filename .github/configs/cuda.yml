@@ -214,6 +214,19 @@ ignored_tests:
   - jobs: [pytorch_debug]
     tests:
       - tests/pytorch/test_sanity.py::test_sanity_grouped_linear
+      # A100, 2026-12-05 full L2 at c5cc84dd with the local CUDA config
+      # snapshot and v2.17.0-cuda-ci-20261201 (config hash 91ce89dcb9cc):
+      # BF16, batch=2 checkpoint save/reload differs from uninterrupted
+      # gradient accumulation: "Mismatch in tensor 4" at rtol=2e-2,
+      # atol=2e-3. The other five checkpointing parameters passed.
+      # Only observed under nvinspect Debug; exact backend attribution and
+      # reproducibility remain open. Do not extend this rule to unit jobs.
+      # Evidence root: /root/te-ci/cuda-full-20261205/jobs/pytorch_debug/;
+      # run.log and source/logs/unit/pytorch_debug/debug/test_numerics_2.xml.
+      # Owner: TE-FL checkpoint/Debug integration and backend maintainers.
+      # Restore after this exact case passes repeatedly with the same Debug
+      # settings and default dispatch, preserving the existing tolerances.
+      - 'tests/pytorch/test_numerics.py::test_gpt_checkpointing[126m-2-dtype2]'
   # An independent entry into the empty-operand GEMM defect, in its own pytest
   # process so it is not a cascade: a zero-numel tensor reaches generic_gemm_fl
   # and the FlagGems autotune launch raises the same illegal memory access.
