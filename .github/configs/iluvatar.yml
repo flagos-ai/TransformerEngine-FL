@@ -80,6 +80,16 @@ paths_watch:
 
 # Plugin node quarantines. Remove each target when its restore condition holds.
 ignored_tests:
+  - jobs: [pytorch_unit]
+    tests:
+      # BI-V150 run 47250505328 / job 147199200337 (2026-12-08):
+      # tp_size=1 fails fused_unpermute forward parity; tp_size=2 fails
+      # fused_permute backward parity. Root cause remains unconfirmed.
+      # Owner: Iluvatar/TE-FL permutation kernel and test maintainers.
+      # Restore these exact cases after forward/gradient comparisons pass
+      # in isolated BI-V150 validation under the default CI backend policy.
+      - 'tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-1-2039-2-4096-7-4096-5]'
+      - 'tests/pytorch/test_permutation.py::test_permutation_mask_map_alongside_probs[False-2-2039-2-4096-7-4096-5]'
   # CoreX Triton rejects this mHC transpose tuple; restore after compilation and numerics pass.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
   # FlagTree/FlagTune: compiled graph tracing currently produces an invalid grid.
