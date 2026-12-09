@@ -5,6 +5,8 @@ set -euo pipefail
 : "${TE_CI_ARTIFACT_DIR:?TE_CI_ARTIFACT_DIR is required}"
 
 source /flagos/bin/activate
+# This build container has no GPUs; torch must not autoload FlagCX.
+export TORCH_DEVICE_BACKEND_AUTOLOAD=0
 
 export TE_FL_SKIP_CUDA=0
 export SKIP_CUDA_BUILD=0

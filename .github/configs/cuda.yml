@@ -7,7 +7,7 @@ display_name: 'NVIDIA CUDA (A100)'
 checkout_submodules: recursive
 
 # CI image for online env
-ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-cuda-ci-20261201
+ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-cuda-ci-202612090943
 
 # Runner labels for the current online A100 environment
 runner_labels:
