@@ -236,14 +236,13 @@ def is_moe_fusion_available(group=None, device=None):
 def supports_moe_counts(counts, hidden_size, element_size):
     """Check both collective directions from the shared [source, expert] CPU counts."""
     ep_size = counts.size(0)
-    if hidden_size <= 0 or counts.max().item() >= 65536:
+    if hidden_size <= 0 or element_size <= 0 or counts.max().item() >= 65536:
         return False
     # FC1 dispatch and FC2 combine exchange hidden-size rows in opposite directions.
     sent = counts.sum(dim=1)
     received = counts.reshape(ep_size, ep_size, -1).sum(dim=(0, 2))
-    min_rows = min(sent.min().item(), received.min().item())
     max_rows = max(sent.max().item(), received.max().item())
-    return min_rows * hidden_size * element_size >= 2 * 1024**2 and max_rows < 52428800
+    return sent.min().item() > 0 and max_rows < 52428800
 
 
 class NPUBackend(TEFLBackendBase):
