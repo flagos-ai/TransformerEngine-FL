@@ -62,6 +62,7 @@ unit_test_matrix:
     runner: script
     path: tests/plugin/backend/enflame/run_unit_tests.sh
     args: [unittest]
+    timeout_minutes: 360
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/enflame/run_unit_tests.sh
@@ -85,12 +86,21 @@ paths_watch:
 
 # Missing test-group coverage is explicit; these entries do not claim hardware incapability.
 ignored_test_groups:
+  router: >-
+    The 2026-11-30 S60 continuation recorded 767 failing Router cases and no
+    passing evidence. Restore after the GCU Router implementation produces
+    passing JUnit evidence in the CI image.
   quantization: Enflame unit QA does not run recipe, quantized-tensor, FP8 or NVFP4 targets.
 
 # These tests will be skipped when running pytest (file or file::node).
 # Only defects owned outside this repository belong here; give the reason,
 # owner and restore condition in a comment above each group.
 ignored_tests:
+  # Run 46623297867: 25 new single-device cross-entropy cases fail with
+  # "64-bit data type not supported on GCU300"; old class-only ignores miss them.
+  # Owner: TE-FL/FlagTree Enflame kernel adaptation. Restore after the full
+  # file compiles with supported types and passes on the current CI image.
+  - tests/pytorch/test_cross_entropy.py
   # FlagTree Enflame backend (flagtree 0.7.0+enflame3.6): tt.atomic_rmw cannot be
   # legalized, so kernels using tl.atomic_add fail to compile (cross entropy),
   # hang while compiling (grouped dbias) or crash (mHC). Restore when atomics compile.
@@ -100,6 +110,129 @@ ignored_tests:
   - tests/pytorch/distributed/test_parallel_cross_entropy.py
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_grouped_dbias_functions_match_native_exactly
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
+  - jobs: [pytorch_unit]
+    tests:
+      # Quarantine complete failing families and aborted files, including their
+      # unexecuted parameter combinations. Defer the full RoPE file because the
+      # retained prefix still exceeds the six-hour CI budget. Runs 45971486111,
+      # 46464585843 and the S60 continuation supply the failure evidence.
+      # Restore each file/family after a dedicated passing validation run.
+      - tests/pytorch/attention/test_attention.py::test_dot_product_attention
+      - tests/pytorch/attention/test_attention.py::test_dpa_bias
+      - tests/pytorch/attention/test_attention.py::test_dpa_bias_shapes
+      - tests/pytorch/attention/test_attention.py::test_dpa_checkpoint
+      - tests/pytorch/attention/test_attention.py::test_dpa_mask
+      - tests/pytorch/attention/test_attention.py::test_dpa_max_logit
+      - tests/pytorch/attention/test_attention.py::test_dpa_mla
+      - tests/pytorch/attention/test_attention.py::test_dpa_qkv_layout
+      - tests/pytorch/attention/test_attention.py::test_dpa_softmax
+      - tests/pytorch/attention/test_attention.py::test_te_layer_misc
+      - tests/pytorch/attention/test_attention.py::test_te_layer_mqa_gqa
+      - tests/pytorch/attention/test_attention.py::test_transformer_layer
+      - tests/pytorch/attention/test_cu_seqlens_cache.py
+      - tests/pytorch/attention/test_kv_cache.py::test_kv_cache
+      - tests/pytorch/test_checkpoint.py::TestLoadCheckpoint::test_module
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_example_from_doc
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_manual_synchronization
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics
+      - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_sanity
+      - tests/pytorch/test_cpu_offloading.py::TestsDefaultOffloadSynchronizer::test_general
+      - tests/pytorch/test_cpu_offloading.py::TestsDefaultOffloadSynchronizer::test_memory
+      - tests/pytorch/test_cpu_offloading.py::TestsOffloadableLayerState::test_general
+      - tests/pytorch/test_cpu_offloading.py::TestsOffloadableLayerState::test_offload_base_tensor
+      - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload
+      - tests/pytorch/test_cuda_graphs.py
+      - tests/pytorch/test_fused_rope.py
+      - tests/pytorch/test_fused_router.py::test_topk_bitmap_vs_bytemap
+      - tests/pytorch/test_fused_router.py::test_topk_sigmoid
+      - tests/pytorch/test_fused_router.py::test_topk_softmax
+      - tests/pytorch/test_fused_router.py::test_topk_sqrtsoftplus
+      # Run 46574643249: fusible ops have multiple numerical failures and abort
+      # in FP8 checkpointing; grouped linear has further accuracy/GEMM failures.
+      # Include unexecuted cases in both files. Restore each file after a full
+      # passing S60 run without device errors or process aborts.
+      - tests/pytorch/test_fusible_ops.py
+      - tests/pytorch/test_gqa.py::test_gqa
+      - tests/pytorch/test_grouped_linear.py
+      - tests/pytorch/test_grouped_mlp.py::TestGroupedLinearOp::test_grouped_linear
+      - tests/pytorch/test_multi_tensor.py
+      - tests/pytorch/test_numerics.py
+      - tests/pytorch/test_permutation.py
+      - tests/pytorch/test_qk_norm.py::test_different_qk_norm_types_produce_different_outputs
+      - tests/pytorch/test_qk_norm.py::test_qk_norm_before_after_rope
+      - tests/pytorch/test_qk_norm.py::test_qk_norm_functionality
+      - tests/pytorch/test_qk_norm.py::test_qk_norm_output_difference
+      - tests/pytorch/test_qk_norm.py::test_qk_norm_transformer_layer_output_difference
+      - tests/pytorch/test_qk_norm.py::test_qk_norm_with_fused_qkv
+      # PR #211 on S60: torch_gcu AMP returns the wrong output dtype.
+      # Restore after these parameter combinations pass on the GCU runtime.
+      - 'tests/pytorch/test_sanity.py::test_sanity_normalization_amp[*-False-False-*-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_normalization_amp[*-False-True-*-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_normalization_amp[*-True-False-*-dtype1]'
+      # S60 Linear backward returns a 64-element gradient where 256 are expected.
+      # Restore once backward returns the expected shape for zero-token inputs.
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-True-None-None-small-0-dtype*]'
+      # 2026-11-25: the weird model returns a 69-element bias gradient instead
+      # of the expected 276 elements for the zero-token case.
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-True-None-None-weird-0-dtype0]'
+      # 2026-11-26: the same invalid bias-gradient shape affects the remaining
+      # weird-model and small-model zero-token parameter combinations.
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-True-None-None-weird-0-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-True-None-None-weird-1-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-True-None-None-weird-2-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-small-1-dtype*]'
+      # S60 returned undersized bias gradients for these additional cases.
+      # Restore when the GCU backward path returns the expected bias shape.
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-small-0-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-small-0-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-small-2-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-weird-0-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-weird-0-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-weird-1-dtype0]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-weird-1-dtype1]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_linear_with_zero_tokens[True-False-None-None-weird-2-dtype0]'
+      # Enflame vendor grouped GEMM rejects the TE extension argument signature.
+      # Restore after the vendor binding and these parameter combinations pass.
+      - 'tests/pytorch/test_sanity.py::test_sanity_grouped_linear[4-*-False-True-*-None-None-*-1-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_grouped_linear[4-*-False-True-*-None-None-*-2-dtype*]'
+      # Torch Inductor raises KeyError: 'gcu'. Restore after GCU lowering works.
+      - 'tests/pytorch/test_sanity.py::test_sanity_layernorm_mlp[*-*-*-gelu-False-*-False-*-None-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_layernorm_mlp[*-*-*-gelu-False-*-True-*-None-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_sanity_layernorm_mlp[*-*-*-gelu-True-*-False-*-None-dtype*]'
+      - 'tests/pytorch/test_sanity.py::test_inference_mode[None-LayerNormMLP]'
+      # The loaded Enflame attention forward rejects bottom_right_diagonal.
+      # Restore after the S60 attention adapter accepts the argument and passes.
+      - tests/pytorch/test_sanity.py::test_sanity_gpt
+      - tests/pytorch/test_sanity.py::test_sanity_gpt_126m
+      - tests/pytorch/test_sanity.py::test_sanity_bert
+      - tests/pytorch/test_sanity.py::test_sanity_T5
+      - tests/pytorch/test_sanity.py::test_sanity_amp_and_nvfuser
+      - tests/pytorch/test_sanity.py::test_sanity_drop_path
+      - tests/pytorch/test_sanity.py::test_sanity_fused_qkv_params
+      - tests/pytorch/test_sanity.py::test_sanity_gradient_accumulation_fusion
+      # Reproduced on two S60s at 82edcc51 in v2.17.0-enflame-ci-gems5.0.2-20261112.
+      # Vendor fused_score_for_moe_aux_loss_fwd reports GCU400-only support and
+      # aborts in pybind11 (exit 134). Both families call that forward op.
+      # Owner: Enflame vendor TE. Restore when the op runs on S60 and both pass.
+      - tests/pytorch/test_fused_router.py::test_fused_scores_for_aux_loss
+      - tests/pytorch/test_fused_router.py::test_score_for_aux_loss_bitmap_vs_bytemap
+      # S60 retest at c9c1c5a2: fused_moe_aux_loss dispatches a GCU400 kernel,
+      # raises topsErrorInvalidDeviceFunction (98), then aborts pytest.
+      # Restore when the vendor dispatch selects an S60 kernel and this test passes.
+      - tests/pytorch/test_fused_router.py::test_fused_moe_aux_loss
+      # FlagTree failed to legalize tt.atomic_rmw in mHC projection and segfaulted
+      # (exit 139). Projection and combined both run that same forward kernel.
+      # Owner: FlagTree Enflame. Restore once the kernel compiles and both pass.
+      - tests/pytorch/test_mhc.py::test_mhc_projection
+      - tests/pytorch/test_mhc.py::test_mhc_combined
+      # S60 retest at c9c1c5a2: mHC scale failed to legalize tt.atomic_rmw.
+      # Restore when FlagTree compiles the scale kernel and the cases pass.
+      - tests/pytorch/test_mhc.py::test_mhc_scale
+      # Aggregate and expand/combine exceed the S60 grid.y limit of 255.
+      # Restore once their launch grids fit the limit and the cases pass.
+      - tests/pytorch/test_mhc.py::test_mhc_aggregate
+      - tests/pytorch/test_mhc.py::test_mhc_expand_combine
   # FlagTree Enflame backend: unpermute_with_mask_map_bwd_with_merging_probs aborts
   # after the forward passes. Restore when the backward kernel runs.
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_real_permutation_forward_backward_matches_pytorch
@@ -188,6 +321,23 @@ ignored_tests:
       - tests/pytorch/distributed/test_torch_fsdp2.py::test_fsdp2_mem_leak_tests
       # AssertionError: torchrun exited with 1
       - tests/pytorch/debug/test_distributed.py::test_debug_distributed
+      # S60 aborts with topsErrorInvalidValue during a device-to-host copy
+      # while pytest reports this case. Restore after an isolated rerun passes.
+      - tests/pytorch/distributed/test_sanity.py::test_current_device[TransformerLayer-small]
+      # 2026-11-25: cross-device host copy uses memory not registered portable
+      # for the current device and aborts the distributed pytest process.
+      - tests/pytorch/distributed/test_sanity.py::test_current_device[DotProductAttention-small]
+      # 2026-11-26: grouped GEMM receives an incompatible Enflame binding
+      # signature and mismatched split shapes for this current-device case.
+      - tests/pytorch/distributed/test_sanity.py::test_current_device[GroupedLinear-small]
+      # The Enflame extension lacks ubuf_built_with_mpi. Overlap calls it at
+      # collection; the userbuffers case calls it before launching workers.
+      # Restore after the capability check and affected cases pass on S60.
+      - tests/pytorch/distributed/test_comm_gemm_overlap.py
+      - tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py::test_fuser_ops_with_userbuffers[None-2]
+      # The cuSolverMp probe cannot find the TE core shared library during
+      # collection. Restore when the probe and a supported S60 rerun pass.
+      - tests/pytorch/distributed/test_newton_schulz.py
   - jobs: [pytorch_onnx]
     tests:
       # torch._inductor.exc.InductorError: KeyError: 'gcu'

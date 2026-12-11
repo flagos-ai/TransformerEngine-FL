@@ -238,6 +238,95 @@ class PlannerTests(unittest.TestCase):
                     {"preflight", "core", "plugin_core"},
                 )
 
+    def test_cuda_router_and_mhc_changes_select_their_functional_groups(self):
+        for changed, logical, target in (
+            ("tests/pytorch/test_fused_router.py", "router", "tests/pytorch/test_fused_router.py"),
+            (
+                "transformer_engine/pytorch/router.py",
+                "router",
+                "tests/pytorch/test_fused_router.py",
+            ),
+            ("tests/pytorch/test_mhc.py", "mhc", "tests/pytorch/test_mhc.py"),
+            ("transformer_engine/pytorch/triton/mhc.py", "mhc", "tests/pytorch/test_mhc.py"),
+            ("transformer_engine/common/triton/mhc.py", "mhc", "tests/pytorch/test_mhc.py"),
+        ):
+            with self.subTest(changed=changed):
+                plan = self.run_planner("pr", changed_files=json.dumps([changed]))
+                self.assertFalse(plan["group_selection"]["full_scope"])
+                self.assertIn(logical, plan["group_selection"]["groups"])
+                unit = next(
+                    g
+                    for g in plan["execution_groups"]
+                    if g["platform"] == "cuda" and g["group"] == "pytorch_unit"
+                )
+                self.assertIn(logical, unit["test_groups"])
+                self.assertIn(target, unit["exec"]["group_test_targets"][logical])
+                self.assertEqual(
+                    unit["exec"]["path"], "tests/plugin/backend/cuda/run_unit_tests.sh"
+                )
+                self.assertEqual(unit["exec"]["args"], ["unittest"])
+                qa = (ROOT / "qa/L0_pytorch_unittest/test.sh").read_text()
+                self.assertIn("$TE_PATH/" + target, qa)
+
+    def test_test_targets_trigger_groups_by_file_path(self):
+        project = planner.load_project(ROOT / ".flagcicd/project.yaml")
+        router = next(group for group in project["test_groups"] if group["name"] == "router")
+        changed = "tests/pytorch/router/test_routing.py"
+        for target in (
+            "tests/pytorch/router/",
+            "tests/pytorch/router/test_*.py",
+            "tests/pytorch/router/test_routing.py::TestRouter::test_topk[small]",
+        ):
+            with self.subTest(target=target):
+                router["test_targets"] = [target]
+                selection = planner.select_test_groups(project, [changed], "L1", "pr")
+                self.assertEqual(selection["direct_groups"], ["router"])
+                self.assertFalse(selection["full_scope"])
+                self.assertEqual(router["test_targets"], [target])
+
+    def test_new_quantization_targets_route_and_preserve_cuda_capability_gap(self):
+        project = planner.load_project(ROOT / ".flagcicd/project.yaml")
+        quantization = next(g for g in project["test_groups"] if g["name"] == "quantization")
+        for target in (
+            "tests/pytorch/test_nvfp4_fsdp2_hooks.py",
+            "tests/pytorch/test_torch_compile.py",
+        ):
+            with self.subTest(target=target):
+                self.assertIn(target, quantization["test_targets"])
+                plan = self.run_planner("pr", changed_files=json.dumps([target]))
+                self.assertFalse(plan["group_selection"]["full_scope"])
+                self.assertIn("quantization", plan["group_selection"]["direct_groups"])
+                cuda = next(p for p in plan["platforms"] if p["name"] == "cuda")
+                self.assertIn("quantization", {g["group"] for g in cuda["ignored_test_groups"]})
+                unit = next(
+                    g
+                    for g in plan["execution_groups"]
+                    if g["platform"] == "cuda" and g["group"] == "pytorch_unit"
+                )
+                self.assertNotIn("quantization", unit["test_groups"])
+                self.assertIn(target, unit["exec"]["ignored_test_targets"])
+
+    def test_restored_distributed_files_are_selected_but_quarantined_on_cuda(self):
+        files = [
+            "tests/pytorch/distributed/" + name
+            for name in (
+                "test_sanity.py",
+                "test_comm_gemm_overlap.py",
+                "test_fusible_ops_with_userbuffers.py",
+            )
+        ]
+        plan = self.run_planner("pr", changed_files=json.dumps(files))
+        self.assertEqual(plan["test_level"], "L2")
+        distributed = next(
+            g
+            for g in plan["execution_groups"]
+            if g["platform"] == "cuda" and g["group"] == "pytorch_distributed"
+        )
+        self.assertIn(
+            "tests/pytorch/distributed/", distributed["exec"]["group_test_targets"]["distributed"]
+        )
+        self.assertTrue(set(files) <= set(distributed["exec"]["ignored_test_targets"]))
+
     def test_logical_groups_share_an_execution_job_without_losing_evidence(self):
         plan = self.run_planner(
             "pr",
@@ -514,7 +603,11 @@ class PlannerTests(unittest.TestCase):
             actual = {
                 g["group"] for g in plan["execution_groups"] if g["platform"] == platform["name"]
             }
-            self.assertEqual(actual, {"preflight", "pytorch_unit", "pytorch_onnx"})
+            self.assertEqual(
+                actual,
+                {"preflight", "pytorch_unit"}
+                | ({"pytorch_onnx"} & self.supported_suites(platform["name"])),
+            )
 
     def test_unknown_shared_source_keeps_all_suites_and_integration(self):
         plan = self.run_planner(
@@ -855,7 +948,7 @@ class PlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown jobs: pytorch_debgu"):
             planner.check_ignored_test_jobs("typo.yml", typo)
         plan = self.run_planner("nightly")
-        grouped = "tests/pytorch/test_sanity.py::test_sanity_grouped_linear[*-first-False-True-*-1-dtype*]"
+        grouped = "tests/pytorch/test_numerics.py"
         jobs = {
             g["group"]: g["exec"]["ignored_test_targets"]
             for g in plan["execution_groups"]
@@ -894,7 +987,7 @@ class PlannerTests(unittest.TestCase):
     def test_ignored_attention_group_keeps_the_distributed_cp_utils_target(self):
         plan = self.run_planner("nightly")
         cp_utils = "tests/pytorch/attention/test_cp_utils.py"
-        for platform in ("hygon", "kunlun", "metax"):
+        for platform in ("hygon", "metax"):
             with self.subTest(platform=platform):
                 config = next(p for p in plan["platforms"] if p["name"] == platform)
                 ignored_groups = {entry["group"] for entry in config["ignored_test_groups"]}
@@ -1208,10 +1301,14 @@ class PlannerTests(unittest.TestCase):
             (g["platform"], g["group"]): g["resources"]["timeout_minutes"]
             for g in plan["execution_groups"]
         }
-        for name in UNIT_SUITES:
-            self.assertEqual(timeouts[("musa", name)], 120)
-            self.assertEqual(timeouts[("cuda", name)], 240)
-            self.assertEqual(timeouts[("ascend", name)], 90)
+        for platform, expected_timeout in (("musa", 120), ("cuda", 240), ("ascend", 90)):
+            supported_suites = self.supported_suites(platform)
+            for name in UNIT_SUITES:
+                with self.subTest(platform=platform, suite=name):
+                    if name in supported_suites:
+                        self.assertEqual(timeouts[(platform, name)], expected_timeout)
+                    else:
+                        self.assertNotIn((platform, name), timeouts)
 
     def test_action_and_diff_work_from_another_directory(self):
         action = yaml.safe_load((ROOT / ".github/actions/flagcicd-plan/action.yml").read_text())
