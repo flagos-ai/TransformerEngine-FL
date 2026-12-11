@@ -36,6 +36,8 @@ from transformer_engine.plugin.core.ops import FlashAttentionBase
 
 import flag_gems
 
+from .context_parallel import head_to_sequence, prepare_qkv
+
 
 class AttnFuncFL(torch.autograd.Function):
     @staticmethod
@@ -303,9 +305,138 @@ class FlashAttentionFL(FlashAttentionBase):
             for group in cp_group:
                 cp_size *= get_distributed_world_size(group)
         context_parallel = cp_size > 1
-        assert not context_parallel, "FlashAttentionFL do not support context parallel now"
 
         qkv_format, q_format, kv_format = dpa_utils.get_qkv_format(qkv_layout, inference_params)
+
+        if context_parallel:
+            if isinstance(cp_group, list) or cp_comm_type != "a2a":
+                raise NotImplementedError("FlagOS CP supports one CP group with cp_comm_type='a2a'")
+            if qkv_format not in ("sbhd", "bshd") or inference_params is not None:
+                raise NotImplementedError(
+                    "FlagOS CP supports dense SBHD/BSHD training, not THD or KV cache"
+                )
+            if fp8 or any(
+                isinstance(x, Float8Tensor) for x in (query_layer, key_layer, value_layer)
+            ):
+                raise NotImplementedError("FlagOS CP supports FP16/BF16 only")
+            if attention_mask is not None or attn_mask_type not in ("causal", "no_mask"):
+                raise NotImplementedError(
+                    "FlagOS CP supports causal/no_mask without an explicit mask"
+                )
+            if alibi_slopes is not None or window_size not in (None, (-1, -1), (-1, 0)):
+                raise NotImplementedError(
+                    "FlagOS CP does not support ALiBi or sliding-window attention"
+                )
+            if self.training and self.attention_dropout != 0:
+                raise NotImplementedError("FlagOS CP currently requires attention_dropout=0")
+
+            # AttnFuncFL consumes SBHD. Communication restores global token order
+            # before its causal kernel, so no offset or dense S x S mask is needed.
+            if qkv_format == "bshd":
+                query_layer, key_layer, value_layer = (
+                    x.transpose(0, 1).contiguous() for x in (query_layer, key_layer, value_layer)
+                )
+            query_layer, key_layer, value_layer = prepare_qkv(
+                query_layer, key_layer, value_layer, cp_group
+            )
+            with self.attention_dropout_ctx():
+                output = AttnFuncFL.apply(
+                    self.training,
+                    query_layer.shape[0],
+                    key_layer.shape[0],
+                    None,
+                    None,
+                    None,
+                    None,
+                    query_layer,
+                    key_layer,
+                    value_layer,
+                    self.softmax_scale,
+                    0.0,
+                    "sbhd_sbhd_sbhd",
+                    attn_mask_type,
+                    window_size,
+                    None,
+                    self.deterministic,
+                    self.layer_number,
+                )
+            output = head_to_sequence(output, cp_group)
+            if qkv_format == "bshd":
+                output = output.transpose(0, 1).contiguous()
+            return output.reshape(*output.shape[:-2], -1)
+
+        if qkv_format == "thd":
+            # Vision uses packed, unpartitioned sequences even when language CP is on.
+            # Reuse the FlagGems forward/backward kernel without mixing image boundaries.
+            if (
+                inference_params is not None
+                or fp8
+                or fp8_output
+                or pad_between_seqs
+                or any(isinstance(x, Float8Tensor) for x in (query_layer, key_layer, value_layer))
+            ):
+                raise NotImplementedError("FlagOS THD supports unpadded FP16/BF16 training")
+            if attention_mask is not None or attn_mask_type not in (
+                "no_mask",
+                "padding",
+                "causal",
+                "padding_causal",
+            ):
+                raise NotImplementedError(
+                    "FlagOS THD requires per-sequence causal/no_mask attention"
+                )
+            if alibi_slopes is not None or window_size not in (None, (-1, -1), (-1, 0)):
+                raise NotImplementedError("FlagOS THD does not support ALiBi or sliding windows")
+            if self.training and self.attention_dropout != 0:
+                raise NotImplementedError("FlagOS THD currently requires attention_dropout=0")
+            if cu_seqlens_q is None or cu_seqlens_kv is None:
+                raise ValueError("FlagOS THD requires query and key cumulative sequence lengths")
+            bounds = cu_seqlens_q.tolist()
+            if bounds != cu_seqlens_kv.tolist():
+                raise NotImplementedError(
+                    "FlagOS THD currently requires self-attention sequence lengths"
+                )
+            if (
+                len(bounds) < 2
+                or bounds[0] != 0
+                or any(x.shape[0] != bounds[-1] for x in (query_layer, key_layer, value_layer))
+                or any(end <= start for start, end in zip(bounds, bounds[1:]))
+            ):
+                raise ValueError("Invalid or padded FlagOS THD sequence boundaries")
+            for padded in (cu_seqlens_q_padded, cu_seqlens_kv_padded):
+                if padded is not None and padded.tolist() != bounds:
+                    raise NotImplementedError("FlagOS THD does not support gaps between sequences")
+            mask_type = "causal" if "causal" in attn_mask_type else "no_mask"
+            outputs = []
+            with self.attention_dropout_ctx():
+                for start, end in zip(bounds, bounds[1:]):
+                    q, k, v = (
+                        x[start:end].unsqueeze(1) for x in (query_layer, key_layer, value_layer)
+                    )
+                    outputs.append(
+                        AttnFuncFL.apply(
+                            self.training,
+                            end - start,
+                            end - start,
+                            None,
+                            None,
+                            None,
+                            None,
+                            q,
+                            k,
+                            v,
+                            self.softmax_scale,
+                            0.0,
+                            "sbhd_sbhd_sbhd",
+                            mask_type,
+                            window_size,
+                            None,
+                            self.deterministic,
+                            self.layer_number,
+                        ).squeeze(1)
+                    )
+            output = torch.cat(outputs, dim=0)
+            return output.reshape(output.shape[0], -1)
 
         if q_format in ["bshd", "sbhd"] or kv_format in ["bshd", "sbhd"]:
             batch_size = query_layer.shape[0] if q_format == "bshd" else query_layer.shape[1]

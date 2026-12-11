@@ -230,7 +230,7 @@ class FlashAttentionTorch(FlashAttentionBase):
     ) -> torch.Tensor:
         """Flash Attention implementation using PyTorch's scaled_dot_product_attention.
 
-        Supports Context Parallelism (CP) by all-gathering key/value across the CP group.
+        Supports zigzag a2a CP and the existing contiguous all-gather CP path.
         """
         if fp8:
             raise NotImplementedError("FP8 is not supported in PyTorch SDPA backend")
@@ -240,6 +240,62 @@ class FlashAttentionTorch(FlashAttentionBase):
 
         query_original_shape = query_layer.shape
         cp_size, cp_rank, use_cp = get_cp_info(cp_group)
+
+        if use_cp and cp_comm_type == "a2a":
+            # Megatron shards each sequence into two mirrored chunks per CP rank.
+            # Reuse the existing differentiable exchange before native torch SDPA.
+            from transformer_engine.plugin.core.backends.flagos.attention.dot_product_attention.context_parallel import (
+                head_to_sequence,
+                prepare_qkv,
+            )
+
+            layout = qkv_layout.lower().split("_")[0]
+            if layout in ("sbh3d", "sb3hd"):
+                layout = "sbhd"
+            elif layout in ("bsh3d", "bs3hd"):
+                layout = "bshd"
+            if layout not in ("sbhd", "bshd") or any(
+                tensor.dim() != 4 for tensor in (query_layer, key_layer, value_layer)
+            ):
+                raise NotImplementedError("Torch a2a CP requires dense SBHD/BSHD tensors")
+            if inference_params is not None or fp8_output or pad_between_seqs:
+                raise NotImplementedError("Torch a2a CP supports dense training only")
+            if attention_mask is not None or attn_mask_type not in ("causal", "no_mask"):
+                raise NotImplementedError(
+                    "Torch a2a CP supports causal/no_mask without explicit masks"
+                )
+            allowed_windows = (
+                (None, (-1, -1), (-1, 0)) if attn_mask_type == "causal" else (None, (-1, -1))
+            )
+            if window_size not in allowed_windows:
+                raise NotImplementedError("Torch a2a CP does not support sliding-window attention")
+            if self.training and self.attention_dropout != 0:
+                raise NotImplementedError("Torch a2a CP currently requires attention_dropout=0")
+
+            tensors = (query_layer, key_layer, value_layer)
+            if layout == "bshd":
+                tensors = tuple(tensor.transpose(0, 1).contiguous() for tensor in tensors)
+            query, key, value = prepare_qkv(*tensors, cp_group)
+            query, key, value = (
+                tensor.permute(1, 2, 0, 3).contiguous() for tensor in (query, key, value)
+            )
+            repeats = query.shape[1] // key.shape[1]
+            if repeats != 1:
+                key = key.repeat_interleave(repeats, dim=1)
+                value = value.repeat_interleave(repeats, dim=1)
+            with self.attention_dropout_ctx():
+                output = F.scaled_dot_product_attention(
+                    query,
+                    key,
+                    value,
+                    dropout_p=0.0,
+                    is_causal=attn_mask_type == "causal",
+                    scale=self.softmax_scale,
+                )
+            output = head_to_sequence(output.permute(2, 0, 1, 3).contiguous(), cp_group)
+            if layout == "bshd":
+                output = output.transpose(0, 1).contiguous()
+            return output.reshape(*output.shape[:-2], -1)
 
         is_standard_4d = query_layer.dim() == 4
 
@@ -307,7 +363,7 @@ class FlashAttentionTorch(FlashAttentionBase):
             padding_broadcast = padding_mask_kv.unsqueeze(1)
             attn_mask.masked_fill_(padding_broadcast, float("-inf"))
 
-        if attn_mask_type == "causal":
+        if attn_mask_type in ("causal", "padding_causal"):
             if use_cp:
                 # Use shared utility for CP causal mask creation
                 causal_mask = create_cp_causal_mask(
