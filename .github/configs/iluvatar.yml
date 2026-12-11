@@ -343,6 +343,18 @@ ignored_tests:
       # Hung >900s in 8-GPU distributed runs (killed by watchdog).
       - tests/pytorch/distributed/test_sanity.py
       - tests/pytorch/distributed/test_fusible_ops.py
+      # TEMPORARY (run 48214987128 / job 148819236591, 2026-12-10): UMD/KMD
+      # mismatch — the v2.17.0-iluvatar-ci image ships corex 4.5.0 userspace
+      # (torch 2.10.0+corex4.5.0, flagcx 0.14.0) while the runner hosts run
+      # driver 5.0.1. The multi_tensor_adam flagos kernel in this test hangs,
+      # and the 600s-timeout SIGKILL wedges device 0, cascading into flagcx
+      # init timeouts for every later subtest (cast_master_weights_to_fp8,
+      # debug run_distributed, debug run_numerics). Verified on ub37 with the
+      # old image (2026-12-11): quarantining only this case makes the whole
+      # pytorch_distributed group pass in 363 s (log: /tmp/verify-opt3-20261211.log).
+      # Restore after ci_image moves to a corex 5.0.1 build
+      # (v2.17.0-iluvatar-ci-202612062137 or newer) and this test passes again.
+      - tests/pytorch/distributed/test_torch_fsdp2.py::test_fsdp2_mem_leak_tests
 
 # Shared RoPE keeps its passing parameter cases and the FlagOS backend tests;
 # failed fused QKV combinations are quarantined in the unit-job block above.
