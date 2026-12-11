@@ -4,7 +4,7 @@ hardware_name: hygon
 display_name: 'Hygon DCU (DTK)'
 checkout_submodules: 'false'
 
-ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-hygon-ci
+ci_image: harbor.baai.ac.cn/flagos-dev/transformer-engine-fl:v2.17.0-hygon-ci-202612111742
 
 runner_labels:
   - hg-8g-cicd-te
@@ -89,6 +89,12 @@ ignored_test_groups:
 # Only defects owned outside this repository belong here; give the reason,
 # owner and restore condition in a comment above each group.
 ignored_tests:
+  # DTK 26.04 / Hygon PyTorch 2.10: ldexp computes 2**exp through pow,
+  # returning a scale one FP32 ULP below the exact power of two.
+  # BW1000 full CI reproduced 101 failures with epsilon=0 and pow_2_scales=True.
+  # Owner: Hygon PyTorch. Restore when the runtime's ldexp path is corrected
+  # and these zero-tolerance scale comparisons pass.
+  - 'tests/pytorch/test_multi_tensor.py::test_multi_tensor_compute_scale_and_scale_inv[0.0-True-*-*-*-*]'
   # FlagTree autotuning can repeat in-place mul_ on live Adam state, corrupting
   # the result on the first tuned call (observed on Hygon). Restore after the
   # runtime preserves in-place arguments during tuning.
