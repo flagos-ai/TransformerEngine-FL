@@ -36,11 +36,17 @@ WORKDIR /workspace
 # ---------- dev stage ----------
 FROM base AS dev
 
-# CI infrastructure tools. Runtime dependencies are owned by the vendor wheel.
+# CI tools and dependencies required by the checkout's PyTorch test suites.
 # Hygon PyTorch 2.10 requires NumPy 1.x; use the compatible ml-dtypes build.
 RUN PYTHONPATH=/opt/triton \
     python3 -m pip install --no-cache-dir \
         ml-dtypes==0.5.4 \
+        onnxscript \
+        regex \
+        transformers \
+        torchao==0.13 \
+        onnxruntime \
+        onnxruntime-extensions \
         pytest==8.2.1 \
         expecttest \
         coverage \
