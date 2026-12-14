@@ -59,9 +59,6 @@ if not torch.npu.is_available():
 print("NPU device count:", torch.npu.device_count())
 PY
 
-echo "===== Install test dependencies ====="
-python3 -m pip install nvdlfw-inspect --quiet
-
 echo "===== Ensure TransformerEngineNPU vendor wheel ====="
 if python3 - <<'PY'
 import importlib.util
@@ -70,7 +67,7 @@ PY
 then
     echo "transformer_engine_npu is already installed"
 elif [ -n "${TRANSFORMER_ENGINE_NPU_WHEEL:-}" ]; then
-    python3 -m pip install "$TRANSFORMER_ENGINE_NPU_WHEEL"
+    PYTHONPATH=/opt/triton python3 -m pip install "$TRANSFORMER_ENGINE_NPU_WHEEL"
 elif [ -n "${TRANSFORMER_ENGINE_NPU_WHEEL_DIR:-}" ] && [ -d "$TRANSFORMER_ENGINE_NPU_WHEEL_DIR" ]; then
     shopt -s nullglob
     npu_wheels=("$TRANSFORMER_ENGINE_NPU_WHEEL_DIR"/transformer_engine_npu*.whl)
@@ -79,7 +76,7 @@ elif [ -n "${TRANSFORMER_ENGINE_NPU_WHEEL_DIR:-}" ] && [ -d "$TRANSFORMER_ENGINE
         echo "No transformer_engine_npu wheel found in TRANSFORMER_ENGINE_NPU_WHEEL_DIR=$TRANSFORMER_ENGINE_NPU_WHEEL_DIR" >&2
         exit 1
     fi
-    python3 -m pip install "${npu_wheels[0]}"
+    PYTHONPATH=/opt/triton python3 -m pip install "${npu_wheels[0]}"
 elif [ "$TE_FL_REQUIRE_NPU_VENDOR" = "1" ]; then
     echo "transformer_engine_npu is required for Ascend vendor.npu CI but is not installed." >&2
     echo "Install it in the CI image, or provide TRANSFORMER_ENGINE_NPU_WHEEL / TRANSFORMER_ENGINE_NPU_WHEEL_DIR." >&2
@@ -92,7 +89,9 @@ echo "===== Install TransformerEngine-FL Python/plugin layer ====="
 cd "$WORKSPACE"
 git submodule update --init --recursive
 python3 -m pip uninstall -y transformer_engine transformer_engine_torch || true
-TE_FL_SKIP_CUDA=1 python3 setup.py install
+# Resolve project runtime and test dependencies from setup.py metadata.
+# Reuse the runtime toolchain instead of creating an isolated CUDA/JAX build env.
+PYTHONPATH=/opt/triton TE_FL_SKIP_CUDA=1 python3 -m pip install --no-build-isolation ".[test]"
 
 echo "===== Verify TransformerEngine installation ====="
 python3 tests/pytorch/test_sanity_import.py
