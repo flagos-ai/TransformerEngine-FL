@@ -19,6 +19,26 @@ from ....ops import *
 from ..compat import vendor_te_compat
 
 
+_PATCH_PROVIDER_ATTR = "__migration_patch_provider__"
+
+
+def _get_migration_provider():
+    import transformer_engine
+
+    provider = getattr(transformer_engine, _PATCH_PROVIDER_ATTR, None)
+    if provider is None:
+        raise RuntimeError("Migration patch provider is not available on transformer_engine")
+    return provider
+
+
+def _get_migration_te():
+    return _get_migration_provider().module()
+
+
+def _get_migration_module(relative_name):
+    return _get_migration_provider().get_submodule(relative_name)
+
+
 _enflame_libs_loaded = False
 _enflame_libs_load_error = None
 
@@ -27,7 +47,7 @@ def _ensure_enflame_libs():
     global _enflame_libs_load_error, _enflame_libs_loaded
     if not _enflame_libs_loaded:
         try:
-            from migration.patches.transformer_engine import v2_9_0
+            _get_migration_te()
 
             _enflame_libs_loaded = True
             _enflame_libs_load_error = None
@@ -40,9 +60,7 @@ def _ensure_enflame_libs():
 
 def _get_tex():
     if _ensure_enflame_libs():
-        from migration.patches.transformer_engine import v2_9_0
-
-        return v2_9_0
+        return _get_migration_te()
     raise RuntimeError(
         f"Failed to load Enflame Transformer Engine extension: {_enflame_libs_load_error}"
     ) from _enflame_libs_load_error
@@ -78,9 +96,7 @@ class EnflameBackend(TEFLBackendBase):
     def get_attention_backend(self, attention_params=None):
         # Import the enflame get_attention_backend function
         try:
-            from migration.patches.transformer_engine.v2_9_0.pytorch.attention.dot_product_attention import (
-                utils,
-            )
+            utils = _get_migration_module("pytorch.attention.dot_product_attention.utils")
 
             return utils.get_attention_backend(attention_params)
 
