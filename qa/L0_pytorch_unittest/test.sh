@@ -51,7 +51,7 @@ run_test_step() {
 
 
 # Step: Sanity
-SANITY_CMD="python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_sanity.xml $TE_PATH/tests/pytorch/test_sanity.py --no-header"
+SANITY_CMD="NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_sanity.xml $TE_PATH/tests/pytorch/test_sanity.py --no-header"
 run_test_step "pytest_test_sanity.xml" "$TE_PATH/tests/pytorch/test_sanity.py" "$SANITY_CMD" "test_sanity.py"
 
 
@@ -145,6 +145,12 @@ run_test_step "pytest_test_hf_integration.xml" "$TE_PATH/tests/pytorch/test_hf_i
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_hf_integration.xml $TE_PATH/tests/pytorch/test_hf_integration.py" "test_hf_integration.py"
 
 # Step: Checkpoint
+# Artifact fallback mirrors upstream v2.17: generate the checkpoint artifacts
+# when the pre-provisioned path is missing instead of failing collection.
+# Nothing in docker/ or the CI scripts pre-provisions this directory today.
+if [ ! -d "$TE_PATH/artifacts/tests/pytorch/test_checkpoint" ]; then
+    python3 "$TE_PATH/tests/pytorch/test_checkpoint.py" --save-checkpoint all || test_fail "test_checkpoint.py artifact generation"
+fi
 run_test_step "pytest_test_checkpoint.xml" "$TE_PATH/tests/pytorch/test_checkpoint.py" \
 "NVTE_TEST_CHECKPOINT_ARTIFACT_PATH=$TE_PATH/artifacts/tests/pytorch/test_checkpoint python3 -m pytest --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_checkpoint.xml $TE_PATH/tests/pytorch/test_checkpoint.py" "test_checkpoint.py"
 
@@ -165,10 +171,10 @@ run_test_step "pytest_test_grouped_linear.xml" "$TE_PATH/tests/pytorch/test_grou
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_linear.xml $TE_PATH/tests/pytorch/test_grouped_linear.py" "test_grouped_linear.py"
 
 run_test_step "pytest_test_grouped_mlp.xml" "$TE_PATH/tests/pytorch/test_grouped_mlp.py" \
-"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_mlp.xml $TE_PATH/tests/pytorch/test_grouped_mlp.py" "test_grouped_mlp.py"
+"NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_mlp.xml $TE_PATH/tests/pytorch/test_grouped_mlp.py" "test_grouped_mlp.py"
 
 run_test_step "pytest_test_grouped_tensor.xml" "$TE_PATH/tests/pytorch/test_grouped_tensor.py" \
-"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_tensor.xml $TE_PATH/tests/pytorch/test_grouped_tensor.py" "test_grouped_tensor.py"
+"NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_tensor.xml $TE_PATH/tests/pytorch/test_grouped_tensor.py" "test_grouped_tensor.py"
 
 run_test_step "pytest_test_mhc.xml" "$TE_PATH/tests/pytorch/test_mhc.py" \
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_mhc.xml $TE_PATH/tests/pytorch/test_mhc.py" "test_mhc.py"
