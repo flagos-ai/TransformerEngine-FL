@@ -205,6 +205,11 @@ run_test_step "pytest_test_flex_attention.xml" "$TE_PATH/tests/pytorch/attention
 run_test_step "pytest_test_linear_mxfp8_attention.xml" "$TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py" \
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_linear_mxfp8_attention.xml $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_accuracy $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_backward" "MXFP8 attention correctness"
 
+# Coverage-focused unit tests (uplift batches, one directory-level step so
+# new files are picked up automatically).
+run_test_step "pytest_test_coverage.xml" "$TE_PATH/tests/pytorch/coverage" \
+"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage.xml $TE_PATH/tests/pytorch/coverage" "coverage"
+
 # ==============================================================================
 # New Step: Plugin Core
 # ==============================================================================
