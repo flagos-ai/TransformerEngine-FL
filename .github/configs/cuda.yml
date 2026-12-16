@@ -193,6 +193,20 @@ ignored_tests:
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_gemm[False-True-*-*-*]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_single_gemm[None]'
       - 'tests/pytorch/test_grouped_linear.py::test_grouped_linear_accuracy_save_original_input[True-False-True-False-None-126m-1-3-*]'
+      # A100 container pre-validation on ci/cuda-applicable-scope (2026-12-15):
+      # all 88 splits_to_offsets_multi parameter combinations in
+      # test_grouped_tensor fail under default.flagos because the op is bound
+      # in vendor/cuda/cuda.py but was never registered in
+      # vendor/cuda/register_ops.py -- one of 13 v2.17 ops whose registration
+      # was missed by the v2.17 sync (PR #105 fixed the bindings in 4bfd7fe
+      # but only registered 2 of them in 3c2a9e2; biren's register_ops.py has
+      # the registration, cuda's does not).
+      # Defect reported to TE-FL backend maintainers on 2026-12-15 with a
+      # validated patch: registering the 13 missing ops turns this file into
+      # 0 failed / 95 passed / 27 skipped on A100.
+      # Owner: TE-FL plugin/backend maintainers.
+      # Restore after the v2.17 op registrations for vendor/cuda land.
+      - 'tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_splits_to_offsets_multi[*]'
   - jobs: [pytorch_unit]
     tests:
       # A100 pilot, 2026-11-23 at 4dbe20f8, v2.17.0-cuda-ci image:
@@ -433,18 +447,3 @@ ignored_tests:
       - tests/pytorch/distributed/test_comm_gemm_overlap.py
       - tests/pytorch/distributed/test_fusible_ops_with_userbuffers.py
       - tests/pytorch/distributed/test_fusible_ops.py::test_distributed_fuser_ops[8]
-  - jobs: [pytorch_unit]
-    tests:
-      # A100 container pre-validation on ci/cuda-applicable-scope (2026-12-15):
-      # all 88 splits_to_offsets_multi parameter combinations fail under
-      # default.flagos because the op is bound in vendor/cuda/cuda.py but was
-      # never registered in vendor/cuda/register_ops.py -- one of 13 v2.17
-      # ops whose registration was missed by the v2.17 sync (PR #105 fixed
-      # the bindings in 4bfd7fe but only registered 2 of them in 3c2a9e2;
-      # biren's register_ops.py has the registration, cuda's does not).
-      # Defect reported to TE-FL backend maintainers on 2026-12-15 with a
-      # validated patch: registering the 13 missing ops turns this file into
-      # 0 failed / 95 passed / 27 skipped on A100.
-      # Owner: TE-FL plugin/backend maintainers.
-      # Restore after the v2.17 op registrations for vendor/cuda land.
-      - 'tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_splits_to_offsets_multi[*]'
