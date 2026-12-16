@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # Build the CI image with --target dev.
-ARG BUILD_BASE_IMAGE=harbor.baai.ac.cn/flagos-runtime/flagos-runtime-nvidia-cuda13.3@sha256:edf29b9a28badaf72fc75fd0e057325df9610694914cca3f571e587038bf17e8
+ARG BUILD_BASE_IMAGE=harbor.baai.ac.cn/flagos-runtime/flagos-runtime-nvidia-cuda13.0.3:2.3.0@sha256:74ca06c96a1f2f260d5639840684483eaa3c578e6b5c9cb0baa4e2f22a755f9e
 
 # ---------- base stage ----------
 FROM ${BUILD_BASE_IMAGE} AS base

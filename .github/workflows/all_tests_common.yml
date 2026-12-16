@@ -329,7 +329,7 @@ jobs:
           path: ${{ needs.checkout_and_config.outputs.test_artifact_path }}
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
           overwrite: true
 
   # Unit lanes share a runner pool and execute before the report gate.
