@@ -395,14 +395,22 @@ ignored_tests:
   # unchanged so that every ignore is visible in the plan. The reasons are the
   # ones recorded in qa/; they were not re-verified in this move. Restore each
   # once it passes on A100.
+  # Restored on A100 (2026-12-16, validated in the v2.17.0-cuda-ci container
+  # on an A100 node against this branch, transformers 4.57.6 present in the
+  # image): test_checkpoint.py (7 passed / 4 skipped, with the artifact
+  # fallback restored in test.sh), test_cpu_offloading.py (96 passed /
+  # 272 skipped), test_hf_integration.py (2 passed). All three ran clean
+  # with zero failures and are no longer ignored.
+  # Still ignored below -- same validation run showed real failures that
+  # need triage before release: test_cpu_offloading_v1.py (2 failed / 5
+  # passed), tests/pytorch/attention/test_attention.py (304 failed /
+  # 3450 skipped), tests/pytorch/attention/test_kv_cache.py (232 failed /
+  # 48 passed / 296 skipped).
   # qa/L0_pytorch_unittest/test.sh skipped these whenever torch.cuda was
   # available: "transformers library may not be available in CI".
-  - tests/pytorch/test_checkpoint.py
-  - tests/pytorch/test_cpu_offloading.py
   - tests/pytorch/test_cpu_offloading_v1.py
   - tests/pytorch/attention/test_attention.py
   - tests/pytorch/attention/test_kv_cache.py
-  - tests/pytorch/test_hf_integration.py
   # qa/L0_pytorch_unittest/test.sh -k filter: "CUDA attention backward segfaults
   # in these TransformerLayer sanity families". Unit job only; the debug job
   # always ran the whole file.
