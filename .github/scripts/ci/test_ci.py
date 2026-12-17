@@ -1099,7 +1099,7 @@ class SharedPytestCommandTests(unittest.TestCase):
 
     def test_shell_adapter_preserves_both_pytest_commands_and_plain_python(self):
         (self.root / "test_probe.py").write_text(
-            "import os\n" "def test_adapter(): assert os.environ['CI_ADAPTER_LOADED'] == 'yes'\n"
+            "import os\ndef test_adapter(): assert os.environ['CI_ADAPTER_LOADED'] == 'yes'\n"
         )
         self.env.update(
             TE_PATH=str(ROOT),
