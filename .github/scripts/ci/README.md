@@ -15,7 +15,7 @@ intended tests:
 | Change | Check first | Configuration |
 |---|---|---|
 | Modify existing implementation | The changed source path is listed in the related test group's `paths`. | `.flagcicd/project.yaml` |
-| Add a test file or test cases | The changed test path selects the group through `paths`, and `test_targets` includes the file or node. If existing directory/glob entries already cover it, no duplicate entry is needed. | `.flagcicd/project.yaml` |
+| Add a test file or test cases | Register the file in `test_targets`; file/directory/glob targets automatically trigger their group. Node selectors only select execution targets: mixed files without a whole-file trigger or explicit `paths` mapping fall back to full scope. | `.flagcicd/project.yaml` |
 | Add or change platform-specific behavior | The target platform is selected by `paths_watch`. | `.github/configs/<platform>.yml` |
 | Add a platform-specific test | The platform's `unit_test_matrix` or `integration_test_matrix` points to a launcher that includes the new test in its selected targets. | `.github/configs/<platform>.yml` and the referenced launcher |
 | Add distributed, ONNX or MCore coverage | The test group is eligible at the PR's level. PRs default to L1; these groups are normally L2. | `.flagcicd/project.yaml` |

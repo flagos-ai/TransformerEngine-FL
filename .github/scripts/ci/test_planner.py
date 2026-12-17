@@ -275,7 +275,7 @@ class PlannerTests(unittest.TestCase):
         for target in (
             "tests/pytorch/router/",
             "tests/pytorch/router/test_*.py",
-            "tests/pytorch/router/test_routing.py::TestRouter::test_topk[small]",
+            "tests/pytorch/router/test_routing.py",
         ):
             with self.subTest(target=target):
                 router["test_targets"] = [target]
@@ -283,6 +283,27 @@ class PlannerTests(unittest.TestCase):
                 self.assertEqual(selection["direct_groups"], ["router"])
                 self.assertFalse(selection["full_scope"])
                 self.assertEqual(router["test_targets"], [target])
+
+    def test_node_only_test_target_keeps_unmapped_fallback(self):
+        project = planner.load_project(ROOT / ".flagcicd/project.yaml")
+        router = next(group for group in project["test_groups"] if group["name"] == "router")
+        changed = "tests/pytorch/router/test_routing.py"
+        router["test_targets"] = [changed + "::TestRouter::test_topk[small]"]
+        selection = planner.select_test_groups(project, [changed], "L1", "pr")
+        self.assertEqual(selection["direct_groups"], [])
+        self.assertEqual(selection["unmapped_paths"], [changed])
+        self.assertTrue(selection["full_scope"])
+
+    def test_mixed_test_file_changes_keep_full_execution_scope(self):
+        for filename in ("test_sanity.py", "test_numerics.py", "test_fusible_ops.py"):
+            changed = "tests/pytorch/" + filename
+            with self.subTest(changed=changed):
+                plan = self.run_planner("pr", changed_files=json.dumps([changed]))
+                self.assertTrue(plan["group_selection"]["full_scope"])
+                self.assertIn(changed, plan["group_selection"]["unmapped_paths"])
+                for job in plan["execution_groups"]:
+                    if job["group"] == "pytorch_unit":
+                        self.assertEqual(job["exec"]["test_targets"], ["tests/"])
 
     def test_new_quantization_targets_route_and_preserve_cuda_capability_gap(self):
         project = planner.load_project(ROOT / ".flagcicd/project.yaml")

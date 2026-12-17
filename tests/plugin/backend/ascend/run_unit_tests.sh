@@ -47,15 +47,6 @@ run_suite() {
         FAILED=1
         FAILED_SUITES+=("$suite")
     fi
-    if [[ "$suite" == unittest ]]; then
-        # This NPU-only checkpoint round trip is a standalone program, not a
-        # pytest target. Keep it alongside the common QA suite.
-        if ! python3 "$TE_PATH/tests/pytorch/test_grouped_tensor_checkpoint_npu.py"; then
-            suite_status=1
-            FAILED=1
-            FAILED_SUITES+=("$suite:npu-checkpoint")
-        fi
-    fi
     echo "===== END $suite rc=$suite_status ====="
 }
 

@@ -277,7 +277,13 @@ def select_test_groups(project: dict, changed: list[str], test_level: str, stage
     catalog = {group["name"]: group for group in project["test_groups"]}
     trigger_paths = {
         name: group.get("paths", [])
-        + [contract.split_test_target(target)[0] for target in group.get("test_targets", [])]
+        # Node selectors only own part of a file. They cannot prove that all
+        # changed tests are covered, so retain the unmapped-path fallback.
+        + [
+            path
+            for path, node in map(contract.split_test_target, group.get("test_targets", []))
+            if not node
+        ]
         for name, group in catalog.items()
     }
     eligible = {
