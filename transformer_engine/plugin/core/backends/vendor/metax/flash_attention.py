@@ -67,8 +67,8 @@ class FlashAttentionMETAX(FlashAttentionBase):
                 )
             except ImportError as e:
                 raise RuntimeError(
-                    f"Failed to import metax FlashAttention: {e}. "
-                    "Please ensure flash-attn is installed and transformer_engine_torch is available."
+                    f"Failed to import metax FlashAttention: {e}. Please ensure flash-attn is"
+                    " installed and transformer_engine_torch is available."
                 ) from e
 
         try:

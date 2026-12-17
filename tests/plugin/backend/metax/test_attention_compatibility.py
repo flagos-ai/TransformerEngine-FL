@@ -75,7 +75,9 @@ class MetaXAttentionCompatibility(unittest.TestCase):
     def test_get_attention_backend_legacy_warns_and_delegates(self):
         expected = (True, "2.6.3", False, None, False, [True, False, False])
         calls = []
-        utils_mod = ModuleType("transformer_engine_metax.pytorch.attention.dot_product_attention.utils")
+        utils_mod = ModuleType(
+            "transformer_engine_metax.pytorch.attention.dot_product_attention.utils"
+        )
         utils_mod.get_attention_backend = lambda params: (calls.append(params), expected)[1]
 
         legacy_modules = _make_legacy_modules(utils_mod=utils_mod)
@@ -97,7 +99,9 @@ class MetaXAttentionCompatibility(unittest.TestCase):
     def test_get_attention_backend_vanilla_uses_native_tefl(self):
         expected = (True, "2.6.3", False, None, False, [True, False, False])
         calls = []
-        native_utils = ModuleType("transformer_engine.pytorch.attention.dot_product_attention.utils")
+        native_utils = ModuleType(
+            "transformer_engine.pytorch.attention.dot_product_attention.utils"
+        )
         native_utils.FlashAttentionUtils = SimpleNamespace(is_installed=True)
         native_utils._original_get_attention_backend = lambda params: (
             calls.append(params),
@@ -119,9 +123,7 @@ class MetaXAttentionCompatibility(unittest.TestCase):
 
         with patch.dict(sys.modules, fake_modules), patch(
             "builtins.__import__", side_effect=self._block_legacy_import()
-        ), patch(
-            "transformer_engine.plugin.core.logger_manager.get_logger", return_value=capture
-        ):
+        ), patch("transformer_engine.plugin.core.logger_manager.get_logger", return_value=capture):
             result = backend.get_attention_backend(params)
 
         self.assertEqual(result, expected)
@@ -129,7 +131,9 @@ class MetaXAttentionCompatibility(unittest.TestCase):
         self.assertEqual(capture.warnings, [])
 
     def test_get_attention_backend_error_formats_attention_params(self):
-        native_utils = ModuleType("transformer_engine.pytorch.attention.dot_product_attention.utils")
+        native_utils = ModuleType(
+            "transformer_engine.pytorch.attention.dot_product_attention.utils"
+        )
         native_utils.FlashAttentionUtils = SimpleNamespace(is_installed=True)
 
         def boom(params):
@@ -278,8 +282,12 @@ class MetaXAttentionCompatibility(unittest.TestCase):
         v4 = torch.randn(4, 1, 4, 8)
 
         with patch.object(flash_attention.dist, "get_world_size", return_value=4):
-            fa._forward_impl(q, k2, v2, qkv_layout="sbhd_sbhd_sbhd", cp_group=object(), cp_comm_type="p2p")
-            fa._forward_impl(q, k4, v4, qkv_layout="sbhd_sbhd_sbhd", cp_group=object(), cp_comm_type="a2a")
+            fa._forward_impl(
+                q, k2, v2, qkv_layout="sbhd_sbhd_sbhd", cp_group=object(), cp_comm_type="p2p"
+            )
+            fa._forward_impl(
+                q, k4, v4, qkv_layout="sbhd_sbhd_sbhd", cp_group=object(), cp_comm_type="a2a"
+            )
 
         self.assertEqual(seen_k_shapes, [(4, 1, 2, 8), (4, 1, 4, 8)])
 
