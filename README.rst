@@ -21,24 +21,40 @@ Supported Chips
 
    * - Chip Vendor
      - Status
-   * - Huawei Ascend NPU
+     - Reference
+   * - NVIDIA
      - Supported
-   * - Moore Threads MUSA
+     - \-
+   * - Ascend
      - Supported
-   * - Baidu KunLunXin XPU
+     - \-
+   * - Moore Threads
      - Supported
-   * - Enflame GCU
+     - \-
+   * - T-Head
      - Supported
-   * - MetaX GPU
+     - \-
+   * - Enflame
      - Supported
-   * - Biren GPU
+     - \-
+   * - Hygon
      - Supported
-   * - Hygon DCU
+     - \-
+   * - MetaX
      - Supported
-   * - Iluvatar BI GPU
+     - \-
+   * - Iluvatar
      - Supported
+     - \-
+   * - KunLunXin
+     - Supported
+     - \-
    * - Tsingmicro
      - Supported
+     - \-
+   * - Biren
+     - Supported
+     - \-
 
 Latest News
 ===========
