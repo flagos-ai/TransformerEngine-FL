@@ -13,6 +13,33 @@ Transformer Engine
 
 `Quickstart <#examples>`_ | `Installation <#installation>`_ | `User Guide <https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/index.html>`_ | `Examples <https://github.com/NVIDIA/TransformerEngine/tree/main/examples>`_ | `Convergence <#convergence>`_ | `Integrations <#integrations>`_ | `Release notes <https://docs.nvidia.com/deeplearning/transformer-engine/documentation-archive.html>`_
 
+Supported Chips
+===============
+
+.. list-table::
+   :header-rows: 1
+
+   * - Chip Vendor
+     - Status
+   * - Huawei Ascend NPU
+     - Supported
+   * - Moore Threads MUSA
+     - Supported
+   * - Baidu KunLunXin XPU
+     - Supported
+   * - Enflame GCU
+     - Supported
+   * - MetaX GPU
+     - Supported
+   * - Biren GPU
+     - Supported
+   * - Hygon DCU
+     - Supported
+   * - Iluvatar BI GPU
+     - Supported
+   * - Tsingmicro
+     - Supported
+
 Latest News
 ===========
 
