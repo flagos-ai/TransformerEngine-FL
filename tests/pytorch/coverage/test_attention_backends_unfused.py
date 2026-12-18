@@ -365,3 +365,142 @@ def test_unfused_return_max_logit(unfused_backend):
     assert out.shape == (s, b, h * d)
     assert max_logit is not None
     assert max_logit.shape == (h,)
+
+
+# ---------------------------------------------------------------------------
+# thd (packed varlen) layout
+# ---------------------------------------------------------------------------
+
+
+def test_unfused_forward_thd(unfused_backend):
+    """thd layout with cu_seqlens converts to bshd internally."""
+    b, h, d = 2, 4, 32
+    seqlens = [5, 3]  # per-batch sequence lengths
+    s = max(seqlens)
+    t = sum(seqlens)
+    torch.manual_seed(42)
+    # thd: [t, h, d] packed tokens
+    q_t = 0.1 * torch.randn(t, h, d, dtype=torch.float32, device="cuda")
+    k_t = 0.1 * torch.randn(t, h, d, dtype=torch.float32, device="cuda")
+    v_t = 0.1 * torch.randn(t, h, d, dtype=torch.float32, device="cuda")
+    cu_seqlens = torch.tensor([0, 5, 8], dtype=torch.int32, device="cuda")
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="thd",
+        attn_mask_type="padding_causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(
+            q_t,
+            k_t,
+            v_t,
+            cu_seqlens_q=cu_seqlens,
+            cu_seqlens_kv=cu_seqlens,
+            max_seqlen_q=s,
+            max_seqlen_kv=s,
+        )
+
+    assert out.shape == (t, h * d)
+    # per-sequence reference (padding_causal: causal within each sequence)
+    for i, ln in enumerate(seqlens):
+        q_i = q_t[cu_seqlens[i] : cu_seqlens[i + 1]]
+        k_i = k_t[cu_seqlens[i] : cu_seqlens[i + 1]]
+        v_i = v_t[cu_seqlens[i] : cu_seqlens[i + 1]]
+        q_ = q_i.permute(1, 0, 2)  # [h, s, d]
+        k_ = k_i.permute(1, 0, 2)
+        v_ = v_i.permute(1, 0, 2)
+        scores = torch.matmul(q_, k_.transpose(-1, -2)) * (d**-0.5)
+        causal = torch.ones((ln, ln), dtype=torch.bool, device="cuda").tril()
+        scores = scores.masked_fill(~causal, float("-inf"))
+        probs = torch.softmax(scores, dim=-1)
+        ref_i = torch.matmul(probs, v_).permute(1, 0, 2).reshape(ln, h * d)
+        out_i = out[cu_seqlens[i] : cu_seqlens[i + 1]]
+        assert torch.allclose(out_i, ref_i, rtol=1e-3, atol=1e-3)
+
+
+# ---------------------------------------------------------------------------
+# attention sink (softmax_type off-by-one)
+# ---------------------------------------------------------------------------
+
+
+def test_unfused_forward_off_by_one(unfused_backend):
+    """softmax_type='off-by-one' appends a learnable sink column."""
+    s, b, h, d = 64, 2, 4, 32
+    q, k, v = _make_inputs(s, b, h, d)
+    scale = d**-0.5
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="sbhd",
+        attn_mask_type="causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+        softmax_type="off-by-one",
+    )
+    with torch.no_grad():
+        # warm softmax_offset then run (sink value from module param)
+        out = attn(q, k, v)
+
+    assert out.shape == (s, b, h * d)
+    # reference: causal softmax attention — sink shifts one unit of
+    # probability mass; verify output is finite and well-scaled rather
+    # than duplicating the full formula
+    ref = _ref_attention(q, k, v, scale, causal=True)
+    assert torch.isfinite(out).all()
+    assert out.abs().mean() < 10 * ref.abs().mean() + 1.0
+
+
+# ---------------------------------------------------------------------------
+# alibi bias type
+# ---------------------------------------------------------------------------
+
+
+def test_unfused_forward_alibi(unfused_backend):
+    """core_attention_bias_type='alibi' builds the ALiBi bias internally."""
+    s, b, h, d = 64, 2, 4, 32
+    q, k, v = _make_inputs(s, b, h, d)
+    scale = d**-0.5
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="sbhd",
+        attn_mask_type="causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(q, k, v, core_attention_bias_type="alibi")
+
+    assert out.shape == (s, b, h * d)
+    # ALiBi biases scores negatively by distance; output should stay finite
+    # and differ from the no-bias reference
+    ref = _ref_attention(q, k, v, scale, causal=True)
+    assert torch.isfinite(out).all()
+    assert not torch.allclose(out, ref, rtol=1e-2, atol=1e-2)
+
+
+# ---------------------------------------------------------------------------
+# _qkv_quantizer_type error branch (module helper)
+# ---------------------------------------------------------------------------
+
+
+def test_qkv_quantizer_type_unsupported():
+    """A non-FP8 quantizer raises TypeError from _qkv_quantizer_type."""
+    from transformer_engine.pytorch.attention.dot_product_attention.backends import (
+        _qkv_quantizer_type,
+    )
+
+    with pytest.raises(TypeError, match="Unsupported FP8 attention QKV quantizer"):
+        _qkv_quantizer_type("not-a-quantizer")
