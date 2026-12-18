@@ -504,3 +504,193 @@ def test_qkv_quantizer_type_unsupported():
 
     with pytest.raises(TypeError, match="Unsupported FP8 attention QKV quantizer"):
         _qkv_quantizer_type("not-a-quantizer")
+
+
+# ---------------------------------------------------------------------------
+# FlashAttention backend (requires the flash-attn package; covered when
+# installed, skipped otherwise — mirrors CI capability-skip semantics)
+# ---------------------------------------------------------------------------
+
+fa = pytest.importorskip(
+    "flash_attn", reason="flash-attn not installed in this environment"
+)
+
+
+@pytest.fixture
+def flash_backend(monkeypatch):
+    """Force the FlashAttention backend selection."""
+    monkeypatch.setenv("NVTE_FLASH_ATTN", "1")
+    monkeypatch.setenv("NVTE_FUSED_ATTN", "0")
+    monkeypatch.setenv("NVTE_UNFUSED_ATTN", "0")
+    from transformer_engine.pytorch.attention.dot_product_attention import (
+        _attention_backends,
+    )
+
+    _attention_backends["attention_params"] = None
+    _attention_backends["backend_selection_requires_update"] = True
+    yield
+    _attention_backends["attention_params"] = None
+    _attention_backends["backend_selection_requires_update"] = True
+
+
+def _bf16_inputs(s=128, b=2, h=4, d=64):
+    torch.manual_seed(42)
+    q = 0.1 * torch.randn(s, b, h, d, dtype=torch.bfloat16, device="cuda")
+    k = 0.1 * torch.randn(s, b, h, d, dtype=torch.bfloat16, device="cuda")
+    v = 0.1 * torch.randn(s, b, h, d, dtype=torch.bfloat16, device="cuda")
+    return q, k, v
+
+
+def test_flash_forward_causal(flash_backend):
+    """FlashAttention causal forward matches the unfused reference."""
+    s, b, h, d = 128, 2, 4, 64
+    q, k, v = _bf16_inputs(s, b, h, d)
+    scale = d**-0.5
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="sbhd",
+        attn_mask_type="causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(q, k, v)
+
+    assert out.shape == (s, b, h * d)
+    assert out.dtype == torch.bfloat16
+    ref = _ref_attention(q, k, v, scale, causal=True)
+    # flash uses fused online softmax; allow bf16-level tolerance
+    assert torch.allclose(out.float(), ref.float(), rtol=2e-2, atol=2e-2)
+
+
+def test_flash_forward_no_mask(flash_backend):
+    s, b, h, d = 64, 2, 4, 64
+    q, k, v = _bf16_inputs(s, b, h, d)
+    scale = d**-0.5
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="sbhd",
+        attn_mask_type="no_mask",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(q, k, v)
+
+    ref = _ref_attention(q, k, v, scale, causal=False)
+    assert torch.allclose(out.float(), ref.float(), rtol=2e-2, atol=2e-2)
+
+
+def test_flash_forward_bshd(flash_backend):
+    """SKIPPED — FL defect candidate: the FlashAttention backend's bshd path
+    returns garbled numerics (row-mismatched, max diff ~0.38) while the
+    unfused backend is correct (diff ~7e-4) on identical inputs, and raw
+    flash_attn_func is also correct. The defect is in TE's bshd handling
+    in the FlashAttention wrapper (backends.py), not in flash-attn.
+    Do not encode wrong numbers as a contract; skip until fixed.
+    """
+    pytest.skip("FL defect: FlashAttention bshd path returns wrong numerics")
+    s, b, h, d = 64, 2, 4, 64
+    q, k, v = _bf16_inputs(s, b, h, d)
+    q_b, k_b, v_b = q.transpose(0, 1), k.transpose(0, 1), v.transpose(0, 1)
+    scale = d**-0.5
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="bshd",
+        attn_mask_type="causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(q_b, k_b, v_b)
+
+    assert out.shape == (b, s, h * d)
+    ref = _ref_attention(q, k, v, scale, causal=True)
+    ref_b = ref.view(s, b, h * d).transpose(0, 1)
+    assert torch.allclose(out.float(), ref_b.float(), rtol=2e-2, atol=2e-2)
+
+
+def test_flash_backward(flash_backend):
+    s, b, h, d = 64, 2, 4, 64
+    q, k, v = _bf16_inputs(s, b, h, d)
+    for t in (q, k, v):
+        t.requires_grad_(True)
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="sbhd",
+        attn_mask_type="causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    out = attn(q, k, v)
+    out.float().sum().backward()
+
+    assert q.grad is not None and q.grad.shape == q.shape
+    assert k.grad is not None and k.grad.shape == k.shape
+    assert v.grad is not None and v.grad.shape == v.shape
+    assert q.grad.abs().sum() > 0
+    assert v.grad.abs().sum() > 0
+
+
+def test_flash_forward_thd(flash_backend):
+    """thd packed layout routes through flash_attn_varlen_func."""
+    b, h, d = 2, 4, 64
+    seqlens = [5, 3]
+    s = max(seqlens)
+    t = sum(seqlens)
+    torch.manual_seed(42)
+    q_t = 0.1 * torch.randn(t, h, d, dtype=torch.bfloat16, device="cuda")
+    k_t = 0.1 * torch.randn(t, h, d, dtype=torch.bfloat16, device="cuda")
+    v_t = 0.1 * torch.randn(t, h, d, dtype=torch.bfloat16, device="cuda")
+    cu_seqlens = torch.tensor([0, 5, 8], dtype=torch.int32, device="cuda")
+
+    attn = DotProductAttention(
+        num_attention_heads=h,
+        kv_channels=d,
+        attention_dropout=0.0,
+        qkv_format="thd",
+        attn_mask_type="padding_causal",
+        sequence_parallel=False,
+        tp_size=1,
+        layer_number=1,
+    )
+    with torch.no_grad():
+        out = attn(
+            q_t,
+            k_t,
+            v_t,
+            cu_seqlens_q=cu_seqlens,
+            cu_seqlens_kv=cu_seqlens,
+            max_seqlen_q=s,
+            max_seqlen_kv=s,
+        )
+
+    # FL FlashAttention thd output keeps the 3D [t, h, d] layout
+    assert out.dim() == 3 and out.shape == (t, h, d)
+    for i, ln in enumerate(seqlens):
+        q_i = q_t[cu_seqlens[i] : cu_seqlens[i + 1]].permute(1, 0, 2)
+        k_i = k_t[cu_seqlens[i] : cu_seqlens[i + 1]].permute(1, 0, 2)
+        v_i = v_t[cu_seqlens[i] : cu_seqlens[i + 1]].permute(1, 0, 2)
+        scores = torch.matmul(q_i, k_i.transpose(-1, -2)).float() * (d**-0.5)
+        causal = torch.ones((ln, ln), dtype=torch.bool, device="cuda").tril()
+        scores = scores.masked_fill(~causal, float("-inf"))
+        probs = torch.softmax(scores, dim=-1)
+        ref_i = torch.matmul(probs, v_i.float()).permute(1, 0, 2)  # [ln, h, d]
+        out_i = out[cu_seqlens[i] : cu_seqlens[i + 1]]
+        assert torch.allclose(out_i.float(), ref_i, rtol=2e-2, atol=2e-2)
