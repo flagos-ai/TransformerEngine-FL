@@ -2,6 +2,7 @@
 #
 # See LICENSE for license information.
 
+import os
 from typing import List
 import torch
 import flag_gems
@@ -33,10 +34,18 @@ def _capturable_adam_fl(
     weight_decay,
     inv_scale,
     master_weights,
+    chunk_size,
 ):
     expected_lists = 5 if master_weights else 4
     name = "capturable master Adam" if master_weights else "capturable Adam"
     num_tensors = _validate_tensor_lists(tensor_lists, expected_lists, name)
+    if noop_flag.device.type == "flagos" and os.getenv("TE_FL_NATIVE_ADAM") == "1":
+        from _native_te_adam import adam
+
+        return adam(
+            tensor_lists, noop_flag, lr, beta1, beta2, eps, step, mode,
+            bias_correction, weight_decay, inv_scale, chunk_size,
+        )
     active = noop_flag.reshape(-1)[0] == 0
     correction1 = 1.0
     correction2 = 1.0
@@ -96,6 +105,7 @@ def multi_tensor_adam_capturable_fl(
         weight_decay,
         inv_scale,
         master_weights=False,
+        chunk_size=chunk_size,
     )
 
 
@@ -126,6 +136,7 @@ def multi_tensor_adam_capturable_master_fl(
         weight_decay,
         inv_scale,
         master_weights=True,
+        chunk_size=chunk_size,
     )
 
 
