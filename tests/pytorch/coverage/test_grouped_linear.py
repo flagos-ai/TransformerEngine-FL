@@ -376,14 +376,130 @@ def test_grouped_linear_state_dict_roundtrip():
 
 
 # ---------------------------------------------------------------------------
-# m_splits format normalization
+# Single grouped weight/bias (NVTE_GROUPED_LINEAR_SINGLE_PARAM)
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def single_param_env(monkeypatch):
+    monkeypatch.setenv("NVTE_GROUPED_LINEAR_SINGLE_PARAM", "1")
+
+
+def test_grouped_linear_single_param_unsets_warning(single_param_env):
+    """Env unset forces single_grouped_* to False with a warning."""
+    import os
+
+    os.environ.pop("NVTE_GROUPED_LINEAR_SINGLE_PARAM", None)
+    with pytest.warns(UserWarning, match="NVTE_GROUPED_LINEAR_SINGLE_PARAM"):
+        m = _make(num_gemms=2, single_grouped_weight=True, single_grouped_bias=True)
+    assert m.single_grouped_weight is False
+    assert m.single_grouped_bias is False
+
+
+def test_grouped_linear_single_param_grouped_weight(single_param_env):
+    """single_grouped_weight packs weight0..N into one grouped parameter."""
+    m = _make(
+        num_gemms=2,
+        single_grouped_weight=True,
+        single_grouped_bias=False,
+    )
+    assert m.weight is not None
+    assert getattr(m, "weight0") is None
+    # forward through the grouped weight
+    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        out = m(x, [8, 8])
+    assert out.shape == (16, 128)
+
+
+def test_grouped_linear_single_param_grouped_bias(single_param_env):
+    """single_grouped_bias packs bias0..N into one grouped parameter."""
+    m = _make(
+        num_gemms=2,
+        single_grouped_weight=True,
+        single_grouped_bias=True,
+    )
+    assert m.bias is not None
+    assert getattr(m, "bias0") is None
+
+
+def test_grouped_linear_state_dict_cross_format(single_param_env):
+    """A per-GEMM checkpoint loads into a single-grouped-weight module."""
+    m_per = _make(num_gemms=2)
+    m_per.reset_parameters()
+    sd = m_per.state_dict()
+    assert "weight0" in sd and "weight" not in sd
+
+    m_single = _make(
+        num_gemms=2,
+        single_grouped_weight=True,
+        single_grouped_bias=False,
+    )
+    m_single.load_state_dict(sd)
+
+    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        o_ref = m_per(x, [8, 8])
+        o_loaded = m_single(x, [8, 8])
+    assert torch.allclose(o_ref, o_loaded, rtol=1e-4, atol=1e-4)
+
+
+def test_grouped_linear_state_dict_grouped_to_per_gemm(single_param_env):
+    """A single-grouped-weight checkpoint loads into a per-GEMM module."""
+    m_single = _make(
+        num_gemms=2,
+        single_grouped_weight=True,
+        single_grouped_bias=False,
+    )
+    sd = m_single.state_dict()
+
+    m_per = _make(num_gemms=2)
+    m_per.load_state_dict(sd)
+
+    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        o_ref = m_single(x, [8, 8])
+        o_loaded = m_per(x, [8, 8])
+    assert torch.allclose(o_ref, o_loaded, rtol=1e-4, atol=1e-4)
+
+
+def test_grouped_linear_single_param_weight_grad_needs_opt_in(single_param_env):
+    """Single-grouped-weight members are created under no_grad: no weight
+    grad unless the user opts in with requires_grad_ on the members.
+
+    FL structural behavior (defect candidate, recorded): the registered
+    parameter is the GroupedTensor wrapper, but _get_weight_tensors hands
+    the quantized member tensors (requires_grad=False after no_grad
+    construction) to autograd — weight gradients are silently dropped.
+    """
+    m = _make(
+        num_gemms=2,
+        single_grouped_weight=True,
+        single_grouped_bias=False,
+    )
+    x = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    out = m(x, [8, 8])
+    out.sum().backward()
+
+    # Input gradient always flows
+    assert x.grad is not None
+    assert x.grad.abs().sum() > 0
+    # Wrapper .grad and member .grad are None after plain backward
+    assert m.weight.grad is None
+    assert all(t.grad is None for t in m.weight.quantized_tensors)
+
+    # Opt-in: enabling requires_grad on the members restores weight grads
+    for t in m.weight.quantized_tensors:
+        t.requires_grad_(True)
+    x2 = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    out2 = m(x2, [8, 8])
+    out2.sum().backward()
+    assert any(t.grad is not None and t.grad.abs().sum() > 0 for t in m.weight.quantized_tensors)
 
 
 def test_grouped_linear_splits_int32_tensor():
     """int32 m_splits is cast to int64 internally."""
     m = _make(num_gemms=2)
-    m.reset_parameters()
     x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
     m_splits = torch.tensor([8, 8], dtype=torch.int32)
 
