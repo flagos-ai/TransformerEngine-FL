@@ -205,21 +205,56 @@ class MetaxBackend(TEFLBackendBase):
         return _check_metax_available()
 
     def get_attention_backend(self, attention_params=None):
-        # Import the metax get_attention_backend function
+        """Select attention backend for MetaX across legacy and vanilla TE layouts.
+
+        - Layout 1 (legacy, MetaX TE <= 2.9): delegates to
+          ``transformer_engine_metax.pytorch.attention.dot_product_attention.utils``
+          with a deprecation warning.
+        - Layout 2 (vanilla, MetaX TE >= 2.13): follows the CUDA/Hygon backends
+          and reuses TE-FL's native ``_original_get_attention_backend`` (probing
+          container ``flash-attn`` / mcFlashAttn and ``tex.get_fused_attn_backend``).
+        """
+        from ....logger_manager import get_logger
+
+        # Layout 1 (legacy): MetaX TE <= 2.9 ships a renamed `transformer_engine_metax` package.
         try:
             from transformer_engine_metax.pytorch.attention.dot_product_attention import utils
+        except ImportError:
+            utils = None
 
-            return utils.get_attention_backend(attention_params)
-
-        except ImportError as e:
-            raise RuntimeError(
-                f"Failed to import metax FlashAttention: {e}. "
-                "Please ensure flash-attn is installed and transformer_engine_metax is available."
+        if utils is not None:
+            get_logger().warning_once(
+                "[Metax] Using legacy `transformer_engine_metax` for get_attention_backend "
+                "is deprecated and will be removed in a future release; upgrade to MetaX TE "
+                ">= 2.13 with native TE-FL attention dispatch."
             )
+            try:
+                return utils.get_attention_backend(attention_params)
+            except Exception as e:
+                raise RuntimeError(
+                    f"Failed to get_attention_backend: {e}. Attention_params: {attention_params}"
+                ) from e
+
+        # Layout 2 (vanilla): MetaX TE >= 2.13 ships a plain `transformer_engine` wheel
+        # loaded from `TE_METAX_TE_HOME`; reuse TE-FL's native attention backend selector.
+        try:
+            from transformer_engine.pytorch.attention.dot_product_attention import (
+                utils as dpa_utils,
+            )
+
+            if not dpa_utils.FlashAttentionUtils.is_installed:
+                import transformer_engine.pytorch.attention.dot_product_attention.backends  # noqa: F401
+
+            orig_fn = getattr(
+                dpa_utils,
+                "_original_get_attention_backend",
+                dpa_utils.get_attention_backend,
+            )
+            return orig_fn(attention_params)
         except Exception as e:
             raise RuntimeError(
-                f"Failed to get_attention_backend: {e}. Attention_params: {self.attention_params}"
-            )
+                f"Failed to get_attention_backend: {e}. Attention_params: {attention_params}"
+            ) from e
 
     ##### transformer_engine/pytorch/csrc/extensions/pybind.cpp #####
     def quantize(
