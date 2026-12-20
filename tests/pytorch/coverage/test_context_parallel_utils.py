@@ -283,3 +283,213 @@ def test_reorder_thd_preserves_multidim_seq_dim1():
     # tokens at positions 0,1,6,7 (rank 0) then 2,3,4,5 (rank 1)
     order = [0.0, 1.0, 6.0, 7.0, 2.0, 3.0, 4.0, 5.0]
     assert out[0, :, 0, 0].tolist() == order
+
+
+# ---------------------------------------------------------------------------
+# Batch 29: LSE correction math + get_fa_args argument assembly
+# ---------------------------------------------------------------------------
+
+
+def _lse_tensors(b=2, h=4, s=8, d=16):
+    """Reference-style LSE merge inputs: softmax_lse [b, h, s], out [b, s, h, d]."""
+    torch.manual_seed(42)
+    lse = torch.randn(b, h, s, dtype=torch.float32, device="cuda")
+    lse_step = torch.randn(b, h, s, dtype=torch.float32, device="cuda")
+    out = torch.randn(b, s, h, d, dtype=torch.float32, device="cuda")
+    out_step = torch.randn(b, s, h, d, dtype=torch.float32, device="cuda")
+    return lse, lse_step, out, out_step
+
+
+def _ref_lse_merge(lse, lse_step):
+    """log-sum-exp merge reference: log(e^a + e^b)."""
+    m = torch.maximum(lse, lse_step)
+    return m + torch.log(torch.exp(lse - m) + torch.exp(lse_step - m))
+
+
+def test_flash_fwd_softmax_lse_correction():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        flash_attn_fwd_softmax_lse_correction,
+    )
+
+    lse, lse_step, _, _ = _lse_tensors()
+    lse_orig = lse.clone()
+    ref = _ref_lse_merge(lse_orig, lse_step)
+
+    flash_attn_fwd_softmax_lse_correction(lse, lse_step)
+
+    assert torch.allclose(lse, ref, rtol=1e-5, atol=1e-5)
+
+
+def test_flash_fwd_out_correction_init():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        flash_attn_fwd_out_correction_init,
+    )
+
+    lse, lse_step, out, out_step = _lse_tensors()
+    # init step: out_corrected = out_init * exp(lse_step - lse) moved to seq dims
+    result = flash_attn_fwd_out_correction_init(out, lse, lse_step, seq_dim=1)
+    weight = torch.exp(lse_step - lse).movedim(2, 1).unsqueeze(-1)
+    ref = out * weight
+    assert torch.allclose(result, ref.to(result.dtype), rtol=1e-4, atol=1e-4)
+
+
+def test_flash_fwd_out_correction_inplace_add():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        flash_attn_fwd_out_correction,
+    )
+
+    lse, lse_step, out, out_step = _lse_tensors()
+    out_before = out.clone()
+    weight = torch.exp(lse_step - lse).movedim(2, 1).unsqueeze(-1)
+
+    flash_attn_fwd_out_correction(out, out_step, lse, lse_step, seq_dim=1)
+
+    assert torch.allclose(out, out_before + out_step * weight, rtol=1e-4, atol=1e-4)
+
+
+def test_flash_fwd_second_half_out_correction():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        flash_attn_fwd_second_half_out_correction,
+    )
+
+    b, h, s, d = 2, 4, 16, 8
+    torch.manual_seed(42)
+    # Verified input geometry (derived from the implementation formulas):
+    #   out [B, 2, S/2, H, D] — the size-2 dim along seq_dim=1, second half
+    #     (index 1) is updated in place
+    #   softmax_lse [B, H, S] — viewed as [..., 2, S/2]; [..., 1, :] merges
+    #     with lse_step of shape [B, H, S/2]
+    #   weight: exp(lse_step - lse_) with dim2 (H) moved to seq_dim(1),
+    #     broadcast over D
+    out = torch.randn(b, 2, s // 2, h, d, device="cuda")
+    lse = torch.randn(b, h, s, device="cuda")
+    lse_step = torch.randn(b, h, s // 2, device="cuda")
+    out_step = torch.randn(b, s // 2, h, d, device="cuda")
+
+    out_before = out.clone()
+    lse_ = lse.view(*lse.shape[:-1], 2, -1)[..., 1, :]  # [b, h, s/2]
+    weight = torch.exp(lse_step - lse_).movedim(2, 1).unsqueeze(-1)  # [b, s/2, h, 1]
+    ref = out_before.select(1, 1) + out_step * weight
+
+    flash_attn_fwd_second_half_out_correction(out, out_step, lse, lse_step, seq_dim=1)
+
+    assert torch.allclose(out.select(1, 1), ref, rtol=1e-4, atol=1e-4)
+    # first half untouched
+    assert torch.equal(out.select(1, 0), out_before.select(1, 0))
+
+
+def test_flash_fwd_second_half_softmax_lse_correction():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        flash_attn_fwd_second_half_softmax_lse_correction,
+    )
+
+    torch.manual_seed(42)
+    # softmax_lse has shape [..., 2, s]; [..., 1, :] (the second half)
+    # is merged with lse_step of the same [..., s] shape
+    lse = torch.randn(2, 2, 2, 8, device="cuda")  # [b, h, 2, s]
+    lse_step = torch.randn(2, 2, 8, device="cuda")  # matches [..., 1, :] = [b, h, s]
+
+    lse_before = lse.clone()
+    lse_ = lse_before[..., 1, :]
+    ref = _ref_lse_merge(lse_, lse_step)
+
+    flash_attn_fwd_second_half_softmax_lse_correction(lse, lse_step)
+
+    assert torch.allclose(lse[..., 1, :], ref, rtol=1e-5, atol=1e-5)
+    # first half untouched
+    assert torch.equal(lse[..., 0, :], lse_before[..., 0, :])
+
+
+# ---------------------------------------------------------------------------
+# get_fa_args
+# ---------------------------------------------------------------------------
+
+
+def test_get_fa_args_v2_forward_thd():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    cu_q, cu_kv = "cuq", "cukv"
+    args = get_fa_args(
+        True, False, "thd",
+        cu_seqlens_q=cu_q, cu_seqlens_kv=cu_kv,
+        max_seqlen_q=128, max_seqlen_kv=256,
+    )
+    assert args == [cu_q, cu_kv, 128, 256]
+
+
+def test_get_fa_args_v2_forward_dense():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    assert get_fa_args(True, False, "sbhd") == []
+
+
+def test_get_fa_args_v2_backward_thd():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    dq, dk, dv = "dq", "dk", "dv"
+    args = get_fa_args(
+        False, False, "thd",
+        cu_seqlens_q="cuq", cu_seqlens_kv="cukv",
+        max_seqlen_q=128, max_seqlen_kv=256, dq=dq, dk=dk, dv=dv,
+    )
+    assert args == [dq, dk, dv, "cuq", "cukv", 128, 256]
+
+
+def test_get_fa_args_v2_backward_dense():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    args = get_fa_args(False, False, "bshd", dq="dq", dk="dk", dv="dv")
+    assert args == ["dq", "dk", "dv"]
+
+
+def test_get_fa_args_v3_forward_thd_length():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    args = get_fa_args(True, True, "thd", cu_seqlens_q="q", cu_seqlens_kv="k",
+                      seqused_q="sq", seqused_k="sk", max_seqlen_q=8, max_seqlen_kv=16)
+    # 4 None heads + cu pair + None + seq pair + max pair + 9 None tails
+    assert len(args) == 4 + 2 + 1 + 2 + 2 + 9
+    assert args[4:6] == ["q", "k"]
+    assert args[7:9] == ["sq", "sk"]
+    assert args[9:11] == [8, 16]
+
+
+def test_get_fa_args_v3_forward_dense_length():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    args = get_fa_args(True, True, "sbhd", max_seqlen_q=8, max_seqlen_kv=16)
+    assert len(args) == 9 + 2 + 9
+    assert args[9:11] == [8, 16]
+
+
+def test_get_fa_args_v3_backward_thd():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    args = get_fa_args(False, True, "thd", cu_seqlens_q="q", cu_seqlens_kv="k",
+                       seqused_q="sq", seqused_k="sk",
+                       max_seqlen_q=8, max_seqlen_kv=16, dq="dq", dk="dk", dv="dv")
+    assert args == ["q", "k", "sq", "sk", 8, 16, "dq", "dk", "dv"]
+
+
+def test_get_fa_args_v3_backward_dense():
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        get_fa_args,
+    )
+
+    args = get_fa_args(False, True, "sbhd", max_seqlen_q=8, max_seqlen_kv=16,
+                       dq="dq", dk="dk", dv="dv")
+    assert args == [None, None, None, None, 8, 16, "dq", "dk", "dv"]
