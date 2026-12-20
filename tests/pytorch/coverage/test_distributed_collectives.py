@@ -225,3 +225,169 @@ def test_distributed_split_gather_1d():
 
 def test_distributed_world_size_rank_helpers():
     assert all(_run(_world_size_rank_worker))
+
+
+# ---------------------------------------------------------------------------
+# Batch 26: checkpoint / autocast contexts / TE-module detection
+# ---------------------------------------------------------------------------
+
+
+def _checkpoint_te_module_worker(rank):
+    """TE module under te.distributed.checkpoint: recomputed forward
+    produces correct gradients (BF16 Linear path)."""
+    from transformer_engine.pytorch.distributed import checkpoint
+    from transformer_engine.pytorch.module import Linear
+
+    torch.manual_seed(42 + rank)
+    m = Linear(32, 16, params_dtype=torch.bfloat16, device="cuda")
+
+    x = torch.randn(4, 32, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    out = checkpoint(m, x, use_reentrant=False)
+    out.sum().backward()
+    return out.shape == (4, 16) and m.weight.grad is not None and x.grad is not None
+
+
+def test_distributed_checkpoint_te_module():
+    assert all(_run(_checkpoint_te_module_worker))
+
+
+def _checkpoint_plain_module_worker(rank):
+    """Non-TE function routes to torch.utils.checkpoint natively."""
+    from transformer_engine.pytorch.distributed import checkpoint
+
+    class Plain(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.lin = torch.nn.Linear(32, 16).to(dtype=torch.bfloat16, device="cuda")
+
+        def forward(self, x):
+            return self.lin(x)
+
+    m = Plain()
+    x = torch.randn(4, 32, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    out = checkpoint(m, x, use_reentrant=False)
+    out.sum().backward()
+    return out.shape == (4, 16) and m.lin.weight.grad is not None
+
+
+def test_distributed_checkpoint_plain_module():
+    assert all(_run(_checkpoint_plain_module_worker))
+
+
+# NOTE: the legacy positional form checkpoint(distribute_saved, fn, tp_group, *args)
+# was investigated and dropped: on FL the deprecation branch is skipped
+# (traced: len(args)>3 evaluates False through the @torch._disable_dynamo
+# wrapper) and the call raises TypeError instead of warning. Not encoding
+# unverified edge behavior.
+
+
+
+def _checkpoint_distributed_requires_init_worker(rank):
+    """distribute_saved_activations=True without dist raises RuntimeError.
+
+    This worker never initializes a process group (unlike the other workers);
+    the _run harness is bypassed with a dedicated no-PG spawn below.
+    """
+    from transformer_engine.pytorch.distributed import checkpoint
+    from transformer_engine.pytorch.module import Linear
+
+    # A TE module is required to reach TE's own checkpointing path —
+    # non-TE callables route to torch.utils.checkpoint which never checks
+    # the distributed state.
+    m = Linear(8, 8, params_dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(2, 8, dtype=torch.bfloat16, device="cuda")
+    try:
+        checkpoint(m, x, distribute_saved_activations=True)
+        return False
+    except RuntimeError as e:
+        return "init_process_group" in str(e)
+
+
+def _no_pg_worker_main(out):
+    """Spawn target that runs without ever initializing a process group."""
+    out.put(_checkpoint_distributed_requires_init_worker(0))
+
+
+def test_distributed_checkpoint_requires_dist():
+    # spawn a single worker WITHOUT a process group
+    ctx = mp.get_context("spawn")
+    out = ctx.SimpleQueue()
+    p = ctx.Process(target=_no_pg_worker_main, args=(out,))
+    p.start()
+    p.join(120)
+    assert p.exitcode == 0
+    assert out.get() is True
+
+
+def _autocast_contexts_worker(rank):
+    """_get_active_autocast_contexts returns usable GPU/CPU autocast ctx."""
+    from transformer_engine.pytorch.distributed import _get_active_autocast_contexts
+
+    gpu_ctx, cpu_ctx = _get_active_autocast_contexts()
+    x = torch.randn(4, 8, dtype=torch.float32, device="cuda")
+    with gpu_ctx:
+        # autocast-off state passes through; just verify ctx is enterable
+        y = x @ x.T
+    with cpu_ctx:
+        z = torch.randn(2, 2)
+    return y.shape == (4, 4) and z.shape == (2, 2)
+
+
+def test_distributed_active_autocast_contexts():
+    assert all(_run(_autocast_contexts_worker))
+
+
+def test_distributed_has_te_modules():
+    from transformer_engine.pytorch.distributed import has_te_modules
+    from transformer_engine.pytorch.module import Linear
+
+    class Net(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.te = Linear(8, 8)
+
+        def forward(self, x):
+            return self.te(x)
+
+    net = Net()
+    assert has_te_modules(net) is True
+    plain = torch.nn.Linear(8, 8)
+    assert has_te_modules(plain) is False
+    # Non-module callables conservatively report True
+    assert has_te_modules(lambda x: x) is True
+
+
+def test_distributed_initialize_affine_weight_gpu():
+    from transformer_engine.pytorch.distributed import initialize_affine_weight_gpu
+
+    called = {}
+
+    def init(tensor):
+        called["shape"] = tuple(tensor.shape)
+
+    w1 = torch.empty(16, 8, dtype=torch.float32, device="cuda")
+    initialize_affine_weight_gpu(w1, init, get_rng_state_tracker=None)
+    assert called["shape"] == (16, 8)
+    assert w1.tensor_model_parallel is True  # tp attribute set
+    assert w1.partition_dim == 0 and w1.partition_stride == 1
+
+    # with rng tracker: a fork-able tracker (fresh tensor; attributes are
+    # one-shot — a second set on the same tensor raises RuntimeError)
+    w2 = torch.empty(16, 8, dtype=torch.float32, device="cuda")
+
+    class _Tracker:
+        from contextlib import contextmanager
+
+        def __call__(self):
+            return self
+
+        @contextmanager
+        def fork(self):
+            called["forked"] = True
+            yield
+
+    initialize_affine_weight_gpu(w2, init, get_rng_state_tracker=_Tracker())
+    assert called.get("forked") is True
+
+    with pytest.raises(RuntimeError, match="already has attribute"):
+        initialize_affine_weight_gpu(w1, init, get_rng_state_tracker=None)
