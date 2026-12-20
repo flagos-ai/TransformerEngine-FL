@@ -285,9 +285,7 @@ def test_importlib_metadata_missing_returns_empty(monkeypatch):
 def test_entry_points_select_api(monkeypatch):
     received = []
     plugin_obj = SimpleNamespace(register=received.append)
-    eps = SimpleNamespace(
-        select=lambda group: [_FakeEntryPoint("ep_select", plugin_obj)]
-    )
+    eps = SimpleNamespace(select=lambda group: [_FakeEntryPoint("ep_select", plugin_obj)])
     _patch_entry_points(monkeypatch, eps)
     registry = object()
 
@@ -310,9 +308,7 @@ def test_entry_points_dict_api(monkeypatch):
 def test_entry_points_get_api(monkeypatch):
     received = []
     plugin_obj = SimpleNamespace(register=received.append)
-    eps = SimpleNamespace(
-        get=lambda group, default: [_FakeEntryPoint("ep_get", plugin_obj)]
-    )
+    eps = SimpleNamespace(get=lambda group, default: [_FakeEntryPoint("ep_get", plugin_obj)])
     _patch_entry_points(monkeypatch, eps)
     registry = object()
 

@@ -154,6 +154,7 @@ def test_register_ops_contains_v2_17_ops():
     assert "get_grouped_gemm_setup_workspace_size" in src
     assert "create_empty_quantized_tensor" in src
 
+
 # NOTE (2026-12-15 defect report): 13 v2.17 ops (splits_to_offsets_multi,
 # copy_data_ptrs_to_device, bulk_allocate, group_dequantize, newton_schulz,
 # etc.) are bound in cuda.py but missing from register_ops.py. Tracked in the
