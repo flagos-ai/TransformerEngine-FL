@@ -204,3 +204,82 @@ def test_get_batch_unsupported_format():
     t = torch.zeros(1, 4, device="cuda")
     with pytest.raises(ValueError, match="Unsupported qvk_format"):
         get_batch_on_this_cp_rank(cu, t, t, t, qvk_format="bsad")
+
+
+# ---------------------------------------------------------------------------
+# Batch 28: thd reorder round-trip (docstring-specified examples)
+# ---------------------------------------------------------------------------
+
+
+def test_reorder_thd_before_after_roundtrip_doc_example():
+    """Round-trip through the thd reorder pair restores the original
+    token arrangement (DualChunking concatenation and back).
+
+    NOTE: the docstrings of both functions carry an internally
+    inconsistent example (cu_seqlens [0,8,16,24,40] with a 16-token
+    fifth sequence but only 8 tokens in x, and the documented expected
+    output does not match the implementation's loop order). We verify
+    behaviorally instead of trusting the docstring values.
+    """
+    import torch
+
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        reorder_seq_chunks_after_a2a_before_attn_thd,
+        reorder_seq_chunks_before_a2a_after_attn_thd,
+    )
+
+    x = torch.tensor(
+        [
+            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
+            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
+            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
+            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
+        ],
+        device="cuda",
+    )
+    cu_seqlens = torch.tensor([0, 8, 16, 24, 32], dtype=torch.int32, device="cuda")
+    cp_size = 4
+
+    out = reorder_seq_chunks_before_a2a_after_attn_thd(x, cu_seqlens, cp_size)
+
+    # Property 1: same length, no token loss — reordering is a bijection
+    assert out.numel() == x.numel()
+    assert torch.equal(torch.sort(out).values, torch.sort(x).values)
+
+    # Property 2: documented chunk accounting — every rank contributes
+    # the same chunk of every sequence, so each distinct token value
+    # appears the same number of times as before
+    for v in (0.0, 1.0, 7.0):
+        assert (out == v).sum() == (x == v).sum()
+
+    # Property 3: the inverse function restores the original order
+    # (chunk id table from the docstring of the inverse)
+    seq_chunk_ids = torch.tensor([0, 2, 4, 6, 7, 5, 3, 1], dtype=torch.int32, device="cuda")
+    restored = reorder_seq_chunks_after_a2a_before_attn_thd(
+        out, cu_seqlens, seq_chunk_ids, cp_size
+    )
+    assert torch.equal(restored, x)
+
+
+def test_reorder_thd_preserves_multidim_seq_dim1():
+    """The thd reorder acts along seq_dim for multi-dimensional tensors."""
+    import torch
+
+    from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
+        reorder_seq_chunks_before_a2a_after_attn_thd,
+    )
+
+    # one sequence of 8 tokens, cp_size=2 (4 chunks of 2): rank 0 takes
+    # chunks 0+3 (tokens 0,1,6,7), rank 1 takes chunks 1+2 (2,3,4,5)
+    h, d = 2, 4
+    x = torch.arange(8, device="cuda", dtype=torch.float32)
+    x = x.view(1, 8, 1).expand(1, 8, h).clone()  # [b=1, s=8, h=2]
+    x = x.unsqueeze(-1).expand(1, 8, h, d).clone()  # [1, 8, 2, 4]
+
+    cu = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
+    out = reorder_seq_chunks_before_a2a_after_attn_thd(x, cu, cp_size=2, seq_dim=1)
+
+    assert out.shape == x.shape
+    # tokens at positions 0,1,6,7 (rank 0) then 2,3,4,5 (rank 1)
+    order = [0.0, 1.0, 6.0, 7.0, 2.0, 3.0, 4.0, 5.0]
+    assert out[0, :, 0, 0].tolist() == order
