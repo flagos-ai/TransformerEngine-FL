@@ -223,3 +223,131 @@ def test_linear_reset_parameters_deferred():
     # Deferred: parameter is untouched (same values, same device)
     assert torch.equal(weight_before, m.weight.detach())
     assert m.weight.device.type == "cuda"
+
+
+# ---------------------------------------------------------------------------
+# parameters_split (dict / tuple / validation)
+# ---------------------------------------------------------------------------
+
+
+def test_linear_parameters_split_tuple():
+    """Even split into named parameters (gate/up style)."""
+    m = Linear(64, 32, parameters_split=("gate", "up"), params_dtype=torch.float32, device="cuda")
+    params = dict(m.named_parameters())
+    assert "gate_weight" in params and "up_weight" in params
+    assert "gate_bias" in params and "up_bias" in params
+    assert params["gate_weight"].shape == (16, 64)
+    assert params["up_weight"].shape == (16, 64)
+    # forward through the split params produces the concatenated output
+    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        out = m(x)
+    assert out.shape == (4, 32)
+    ref = torch.cat([x @ m.gate_weight.T + m.gate_bias, x @ m.up_weight.T + m.up_bias], dim=-1)
+    assert torch.allclose(out, ref, rtol=1e-4, atol=1e-4)
+
+
+def test_linear_parameters_split_dict():
+    """Custom split sizes via a dict."""
+    m = Linear(
+        64, 30, parameters_split={"a": 10, "b": 20}, params_dtype=torch.float32, device="cuda"
+    )
+    params = dict(m.named_parameters())
+    assert params["a_weight"].shape == (10, 64)
+    assert params["b_weight"].shape == (20, 64)
+
+
+def test_linear_parameters_split_empty_rejected():
+    with pytest.raises(ValueError, match="0 parameters"):
+        Linear(64, 32, parameters_split=(), params_dtype=torch.float32, device="cuda")
+
+
+def test_linear_parameters_split_invalid_type_rejected():
+    with pytest.raises(TypeError, match="Invalid configuration"):
+        Linear(64, 32, parameters_split=[1, 2], params_dtype=torch.float32, device="cuda")
+
+
+def test_linear_parameters_split_sizes_must_sum():
+    """Even split of 30 by 3 does not sum back to 31 (out_features)."""
+    with pytest.raises(ValueError, match="split sizes"):
+        Linear(64, 31, parameters_split=("a", "b", "c"), params_dtype=torch.float32, device="cuda")
+
+
+def test_linear_parameters_split_trailing_underscore():
+    """Names keep a single trailing underscore before the suffix."""
+    m = Linear(64, 32, parameters_split=("gate_", "up"), params_dtype=torch.float32, device="cuda")
+    params = dict(m.named_parameters())
+    assert "gate_weight" in params  # rstrip('_') removes the trailing one
+
+
+# ---------------------------------------------------------------------------
+# onnx_forward
+# ---------------------------------------------------------------------------
+
+
+def test_linear_onnx_forward_gelu_style():
+    """onnx_forward matches the plain forward for a warmed-up module."""
+    from transformer_engine.pytorch.export import onnx_export
+
+    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m.reset_parameters()
+    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        m(x)  # warm up
+
+    with torch.no_grad(), onnx_export(enabled=True):
+        out = m(x)
+    assert out.shape == (4, 32)
+    with torch.no_grad():
+        ref = m(x)
+    assert torch.allclose(out, ref, rtol=1e-4, atol=1e-4)
+
+
+def test_linear_onnx_forward_return_bias():
+    from transformer_engine.pytorch.export import onnx_export
+
+    m = Linear(64, 32, return_bias=True, params_dtype=torch.float32, device="cuda")
+    m.reset_parameters()
+    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad():
+        m(x)
+
+    with torch.no_grad(), onnx_export(enabled=True):
+        result = m(x)
+    out, bias = result
+    assert out.shape == (4, 32)
+    assert bias.shape == (32,)
+    with torch.no_grad():
+        ref_out, ref_bias = m(x)
+    assert torch.allclose(out + bias, ref_out + ref_bias, rtol=1e-4, atol=1e-4)
+
+
+def test_linear_onnx_forward_requires_warmup():
+    from transformer_engine.pytorch.export import onnx_export
+
+    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m.reset_parameters()
+    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    with torch.no_grad(), onnx_export(enabled=True):
+        with pytest.raises(AssertionError, match="warmed up"):
+            m(x)
+
+
+# ---------------------------------------------------------------------------
+# meta device / misc construction validation
+# ---------------------------------------------------------------------------
+
+
+def test_linear_parameters_split_on_meta_rejected():
+    with pytest.raises(AssertionError, match="meta"):
+        Linear(64, 32, parameters_split=("a", "b"), device="meta")
+
+
+def test_linear_invalid_parallel_mode_rejected():
+    with pytest.raises(AssertionError, match="not supported"):
+        Linear(64, 32, parallel_mode="diagonal", params_dtype=torch.float32, device="cuda")
+
+
+def test_linear_meta_device_construction():
+    m = Linear(64, 32, device="meta")
+    assert m.weight.is_meta
