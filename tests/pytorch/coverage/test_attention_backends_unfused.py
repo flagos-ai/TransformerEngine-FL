@@ -267,9 +267,7 @@ def test_unfused_forward_post_scale_bias(unfused_backend):
         layer_number=1,
     )
     with torch.no_grad():
-        out = attn(
-            q, k, v, core_attention_bias_type="post_scale_bias", core_attention_bias=bias
-        )
+        out = attn(q, k, v, core_attention_bias_type="post_scale_bias", core_attention_bias=bias)
 
     # reference with bias added post-scale
     q_ = q.permute(1, 2, 0, 3)
@@ -511,9 +509,7 @@ def test_qkv_quantizer_type_unsupported():
 # installed, skipped otherwise — mirrors CI capability-skip semantics)
 # ---------------------------------------------------------------------------
 
-fa = pytest.importorskip(
-    "flash_attn", reason="flash-attn not installed in this environment"
-)
+fa = pytest.importorskip("flash_attn", reason="flash-attn not installed in this environment")
 
 
 @pytest.fixture

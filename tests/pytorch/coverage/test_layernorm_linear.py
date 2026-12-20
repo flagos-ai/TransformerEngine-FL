@@ -164,8 +164,9 @@ def test_ln_linear_forward_bf16():
 
 def test_ln_linear_forward_return_ln_output():
     """return_layernorm_output=True returns (linear_out, ln_out)."""
-    m = LayerNormLinear(64, 32, return_layernorm_output=True,
-                        params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(
+        64, 32, return_layernorm_output=True, params_dtype=torch.float32, device="cuda"
+    )
     m.reset_parameters()
     x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
 
@@ -228,8 +229,7 @@ def test_ln_linear_backward_bf16():
 
 def test_ln_linear_reset_layer_norm_parameters():
     """zero_centered_gamma shifts gamma init to start at zero."""
-    m = LayerNormLinear(16, 8, zero_centered_gamma=True,
-                        params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(16, 8, zero_centered_gamma=True, params_dtype=torch.float32, device="cuda")
     m.reset_layer_norm_parameters()
     # After reset, layer_norm_weight should be initialized around zero
     ln_w = m.layer_norm_weight.detach()

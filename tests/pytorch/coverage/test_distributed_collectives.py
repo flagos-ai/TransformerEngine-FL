@@ -281,7 +281,6 @@ def test_distributed_checkpoint_plain_module():
 # unverified edge behavior.
 
 
-
 def _checkpoint_distributed_requires_init_worker(rank):
     """distribute_saved_activations=True without dist raises RuntimeError.
 

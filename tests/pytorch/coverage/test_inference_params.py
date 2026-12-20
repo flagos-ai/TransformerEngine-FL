@@ -60,8 +60,10 @@ def _paged_params(**overrides):
 
 
 def _kv_tokens(tokens, heads=NUM_HEADS, dim=HEAD_DIM):
-    return torch.arange(tokens * heads * dim, dtype=DTYPE).reshape(1, tokens, heads, dim).to(
-        te_device_type()
+    return (
+        torch.arange(tokens * heads * dim, dtype=DTYPE)
+        .reshape(1, tokens, heads, dim)
+        .to(te_device_type())
     )
 
 
@@ -224,8 +226,13 @@ def test_reset_clears_sequences():
 
 def _paged_manager():
     return PagedKVCacheManager(
-        total_num_pages=8, page_size=2, num_heads=NUM_HEADS, head_dim_k=HEAD_DIM,
-        dtype=DTYPE, max_batch_size=2, max_seqlen=8,
+        total_num_pages=8,
+        page_size=2,
+        num_heads=NUM_HEADS,
+        head_dim_k=HEAD_DIM,
+        dtype=DTYPE,
+        max_batch_size=2,
+        max_seqlen=8,
     )
 
 
@@ -289,9 +296,7 @@ def test_paged_pre_step_removes_finished_and_frees_pages():
     p.pre_step(OrderedDict([(0, 1)]))  # seq 1 finished
     assert dict(p.sequences) == {0: 3}
     assert p.cache_manager.get_page_count(1) == 0
-    assert len(p.cache_manager.free_pages) == 8 - (
-        p.cache_manager.get_page_count(0) + 0
-    )
+    assert len(p.cache_manager.free_pages) == 8 - (p.cache_manager.get_page_count(0) + 0)
     assert used >= 2
 
 

@@ -258,9 +258,7 @@ def test_mlp_forward_layernorm_gelu():
 
 
 def test_mlp_forward_rmsnorm():
-    m = LayerNormMLP(
-        64, 128, normalization="RMSNorm", params_dtype=torch.float32, device="cuda"
-    )
+    m = LayerNormMLP(64, 128, normalization="RMSNorm", params_dtype=torch.float32, device="cuda")
     m.reset_parameters()
     x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
 
@@ -327,9 +325,7 @@ def test_mlp_forward_return_ln_output():
 
 def test_mlp_forward_return_bias():
     """return_bias=True returns (out, bias) without adding fc2 bias in GEMM."""
-    m = LayerNormMLP(
-        64, 128, return_bias=True, params_dtype=torch.float32, device="cuda"
-    )
+    m = LayerNormMLP(64, 128, return_bias=True, params_dtype=torch.float32, device="cuda")
     m.reset_parameters()
     x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
 
@@ -354,9 +350,7 @@ def test_mlp_forward_return_bias():
 
 def test_mlp_forward_glu_family():
     """GLU-style activation forward with independent reference (swiglu)."""
-    m = LayerNormMLP(
-        64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda"
-    )
+    m = LayerNormMLP(64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda")
     m.reset_parameters()
     x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
 
@@ -472,9 +466,7 @@ def test_mlp_backward_no_bias():
 
 def test_mlp_backward_glu_family():
     """Backward works for GLU-style (doubled fc1) activation path."""
-    m = LayerNormMLP(
-        64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda"
-    )
+    m = LayerNormMLP(64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda")
     m.reset_parameters()
     x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
 
@@ -728,8 +720,7 @@ def test_mlp_fuse_wgrad_accumulation_bf16():
 
 
 def test_mlp_reset_layer_norm_parameters():
-    m = LayerNormMLP(16, 32, zero_centered_gamma=True,
-                     params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(16, 32, zero_centered_gamma=True, params_dtype=torch.float32, device="cuda")
     with pytest.warns(DeprecationWarning, match="deprecated"):
         m.reset_layer_norm_parameters()
     ln_w = m.layer_norm_weight.detach()

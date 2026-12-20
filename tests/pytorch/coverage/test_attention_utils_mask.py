@@ -127,7 +127,12 @@ def test_get_indices_packs_from_slot_start_for_holey_masks():
     assert cu.cpu().tolist() == [0, 2]
 
     packed = get_indices(4, cu).cpu().flatten().tolist()
-    assert packed == [0, 1, 4, 4]  # batch slot start + consecutive packing; sentinel 1*4 fills the rest
+    assert packed == [
+        0,
+        1,
+        4,
+        4,
+    ]  # batch slot start + consecutive packing; sentinel 1*4 fills the rest
 
     _, actual_positions = get_cu_seqlens_and_indices(mask)
     assert actual_positions.cpu().flatten().tolist()[:2] == [0, 2]  # real positions
@@ -136,7 +141,16 @@ def test_get_indices_packs_from_slot_start_for_holey_masks():
 def test_get_indices_all_valid():
     cu = torch.tensor([0, 4, 8], dtype=torch.int32, device=te_device_type())
     indices = get_indices(4, cu).cpu()
-    assert indices.flatten().tolist() == [0, 1, 2, 3, 4, 5, 6, 7]  # all slots valid: no sentinel padding
+    assert indices.flatten().tolist() == [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+    ]  # all slots valid: no sentinel padding
 
 
 # ---------------------------------------------------------------------------
@@ -186,7 +200,11 @@ def test_get_padding_mask_cross_returns_tuple():
     cu_q = torch.tensor([0, 3, 5], dtype=torch.int32, device=te_device_type())
     cu_kv = torch.tensor([0, 3, 4], dtype=torch.int32, device=te_device_type())
     q_mask, kv_mask = get_padding_mask(
-        2, cu_seqlens_q=cu_q, max_seqlen_q=5, cu_seqlens_kv=cu_kv, max_seqlen_kv=4,
+        2,
+        cu_seqlens_q=cu_q,
+        max_seqlen_q=5,
+        cu_seqlens_kv=cu_kv,
+        max_seqlen_kv=4,
         attention_type="cross",
     )
     assert q_mask.shape == (2, 1, 1, 5)
@@ -240,7 +258,11 @@ def test_get_full_mask_causal_bottom_right_wide_kv():
 def test_get_full_mask_padding_docstring_example():
     q_mask, kv_mask = _docstring_padding_inputs()
     out_type, mask, actual_q, actual_kv = get_full_mask(
-        4, 4, attn_mask_type="padding", attention_mask=(q_mask, kv_mask), attention_type="cross",
+        4,
+        4,
+        attn_mask_type="padding",
+        attention_mask=(q_mask, kv_mask),
+        attention_type="cross",
     )
     assert out_type == "padding"
     assert actual_q.cpu().tolist() == [2, 4]
@@ -268,7 +290,10 @@ def test_get_full_mask_padding_docstring_example():
 def test_get_full_mask_padding_causal_combines_both():
     q_mask, kv_mask = _docstring_padding_inputs()
     _, mask, actual_q, actual_kv = get_full_mask(
-        4, 4, attn_mask_type="padding_causal", attention_mask=(q_mask, kv_mask),
+        4,
+        4,
+        attn_mask_type="padding_causal",
+        attention_mask=(q_mask, kv_mask),
         attention_type="cross",
     )
     padding_only = torch.tensor(
@@ -338,7 +363,11 @@ def test_get_alibi_default_slopes_non_power_of_two_heads():
 def test_get_alibi_custom_slopes_passthrough():
     custom = torch.ones(4, dtype=torch.float32, device=te_device_type())
     slopes, _ = get_alibi(
-        _fresh_alibi_cache(), num_heads=4, max_seqlen_q=2, max_seqlen_kv=2, alibi_slopes=custom,
+        _fresh_alibi_cache(),
+        num_heads=4,
+        max_seqlen_q=2,
+        max_seqlen_kv=2,
+        alibi_slopes=custom,
     )
     assert torch.equal(slopes.cpu(), torch.ones(4))
 
@@ -347,8 +376,12 @@ def test_get_alibi_bias_top_left_values():
     # With unit slopes the bias is simply -|i - j| (top-left alignment).
     slopes = torch.ones(2, dtype=torch.float32, device=te_device_type())
     _, bias = get_alibi(
-        _fresh_alibi_cache(), num_heads=2, max_seqlen_q=3, max_seqlen_kv=3,
-        alibi_slopes=slopes, bottom_right_alignment=False,
+        _fresh_alibi_cache(),
+        num_heads=2,
+        max_seqlen_q=3,
+        max_seqlen_kv=3,
+        alibi_slopes=slopes,
+        bottom_right_alignment=False,
     )
     bias = bias.cpu()
     assert bias.shape == (1, 2, 3, 3)
@@ -361,8 +394,12 @@ def test_get_alibi_bias_bottom_right_shift():
     # Bottom-right alignment shifts the distance matrix by (kv - q).
     slopes = torch.ones(2, dtype=torch.float32, device=te_device_type())
     _, bias = get_alibi(
-        _fresh_alibi_cache(), num_heads=2, max_seqlen_q=2, max_seqlen_kv=4,
-        alibi_slopes=slopes, bottom_right_alignment=True,
+        _fresh_alibi_cache(),
+        num_heads=2,
+        max_seqlen_q=2,
+        max_seqlen_kv=4,
+        alibi_slopes=slopes,
+        bottom_right_alignment=True,
     )
     bias = bias.cpu()
     assert bias.shape == (1, 2, 2, 4)
@@ -376,8 +413,13 @@ def test_get_alibi_bias_with_actual_seqlens_per_batch():
     actual_q = torch.tensor([2, 4], dtype=torch.int32, device=te_device_type())
     actual_kv = torch.tensor([3, 1], dtype=torch.int32, device=te_device_type())
     _, bias = get_alibi(
-        _fresh_alibi_cache(), num_heads=1, max_seqlen_q=4, max_seqlen_kv=4,
-        actual_seqlens_q=actual_q, actual_seqlens_kv=actual_kv, alibi_slopes=slopes,
+        _fresh_alibi_cache(),
+        num_heads=1,
+        max_seqlen_q=4,
+        max_seqlen_kv=4,
+        actual_seqlens_q=actual_q,
+        actual_seqlens_kv=actual_kv,
+        alibi_slopes=slopes,
     )
     bias = bias.cpu()
     assert bias.shape == (2, 1, 4, 4)  # per-batch bias from actual sequence lengths
@@ -392,8 +434,12 @@ def test_get_alibi_bias_with_actual_seqlens_per_batch():
 def test_get_alibi_bias_dtype():
     slopes = torch.ones(2, dtype=torch.float32, device=te_device_type())
     _, bias = get_alibi(
-        _fresh_alibi_cache(), num_heads=2, max_seqlen_q=2, max_seqlen_kv=2,
-        alibi_slopes=slopes, bias_dtype=torch.bfloat16,
+        _fresh_alibi_cache(),
+        num_heads=2,
+        max_seqlen_q=2,
+        max_seqlen_kv=2,
+        alibi_slopes=slopes,
+        bias_dtype=torch.bfloat16,
     )
     assert bias.dtype == torch.bfloat16
 
@@ -410,6 +456,10 @@ def test_get_alibi_mixed_actual_seqlens_rejected():
     actual_q = torch.tensor([2, 4], dtype=torch.int32, device=te_device_type())
     with pytest.raises(AssertionError):
         get_alibi(
-            cache, num_heads=2, max_seqlen_q=4, max_seqlen_kv=4,
-            actual_seqlens_q=actual_q, actual_seqlens_kv=None,
+            cache,
+            num_heads=2,
+            max_seqlen_q=4,
+            max_seqlen_kv=4,
+            actual_seqlens_q=actual_q,
+            actual_seqlens_kv=None,
         )

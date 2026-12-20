@@ -18,9 +18,7 @@ import sys
 import pytest
 import torch
 
-sys.path = [
-    str(__import__("pathlib").Path(__file__).resolve().parent.parent)
-] + sys.path
+sys.path = [str(__import__("pathlib").Path(__file__).resolve().parent.parent)] + sys.path
 
 from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
     get_batch_on_this_cp_rank,
@@ -54,8 +52,9 @@ def _cp_setup(cp_size=2, seqlens=(8, 12), pad=8):
 
 def test_get_cu_seqlens_on_cp_rank_first_half_rank0():
     cu_raw, cu_padded = _cp_setup(seqlens=(8, 12))
-    out = get_cu_seqlens_on_cp_rank(cu_raw, cu_padded, cp_size=2, cp_rank=0,
-                                     first_half=True, second_half=False)
+    out = get_cu_seqlens_on_cp_rank(
+        cu_raw, cu_padded, cp_size=2, cp_rank=0, first_half=True, second_half=False
+    )
     # rank 0 first half: full first chunk of each padded sequence
     assert out.tolist() == [0, 4, 8]
 
@@ -65,13 +64,15 @@ def test_get_cu_seqlens_on_cp_rank_both_halves_rank0():
     chunk 0 (head, 2 tokens) + chunk 3 (tail, 2 tokens) = 4 tokens."""
     cu_raw = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
     cu_padded = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
-    out = get_cu_seqlens_on_cp_rank(cu_raw, cu_padded, cp_size=2, cp_rank=0,
-                                     first_half=True, second_half=True)
+    out = get_cu_seqlens_on_cp_rank(
+        cu_raw, cu_padded, cp_size=2, cp_rank=0, first_half=True, second_half=True
+    )
     assert out.tolist() == [0, 4]
 
     # rank 1 takes chunks 1+2 (the middle 4 tokens)
-    out1 = get_cu_seqlens_on_cp_rank(cu_raw, cu_padded, cp_size=2, cp_rank=1,
-                                     first_half=True, second_half=True)
+    out1 = get_cu_seqlens_on_cp_rank(
+        cu_raw, cu_padded, cp_size=2, cp_rank=1, first_half=True, second_half=True
+    )
     assert out1.tolist() == [0, 4]
 
 
@@ -79,8 +80,9 @@ def test_get_cu_seqlens_on_cp_rank_last_rank_partial():
     """Sequences shorter than the full 2*cp_size chunks clamp."""
     cu_raw, cu_padded = _cp_setup(seqlens=(3, 5))
     # padded to 4 and 8; rank 1 (of 2) first half of seq 1 is clamped to 0
-    out = get_cu_seqlens_on_cp_rank(cu_raw, cu_padded, cp_size=2, cp_rank=1,
-                                     first_half=True, second_half=True)
+    out = get_cu_seqlens_on_cp_rank(
+        cu_raw, cu_padded, cp_size=2, cp_rank=1, first_half=True, second_half=True
+    )
     assert out[0].item() == 0
     assert out[-1].item() > 0
 
@@ -230,10 +232,38 @@ def test_reorder_thd_before_after_roundtrip_doc_example():
 
     x = torch.tensor(
         [
-            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
-            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
-            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
-            0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0,
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            6.0,
+            7.0,
         ],
         device="cuda",
     )
@@ -255,9 +285,7 @@ def test_reorder_thd_before_after_roundtrip_doc_example():
     # Property 3: the inverse function restores the original order
     # (chunk id table from the docstring of the inverse)
     seq_chunk_ids = torch.tensor([0, 2, 4, 6, 7, 5, 3, 1], dtype=torch.int32, device="cuda")
-    restored = reorder_seq_chunks_after_a2a_before_attn_thd(
-        out, cu_seqlens, seq_chunk_ids, cp_size
-    )
+    restored = reorder_seq_chunks_after_a2a_before_attn_thd(out, cu_seqlens, seq_chunk_ids, cp_size)
     assert torch.equal(restored, x)
 
 
@@ -412,9 +440,13 @@ def test_get_fa_args_v2_forward_thd():
 
     cu_q, cu_kv = "cuq", "cukv"
     args = get_fa_args(
-        True, False, "thd",
-        cu_seqlens_q=cu_q, cu_seqlens_kv=cu_kv,
-        max_seqlen_q=128, max_seqlen_kv=256,
+        True,
+        False,
+        "thd",
+        cu_seqlens_q=cu_q,
+        cu_seqlens_kv=cu_kv,
+        max_seqlen_q=128,
+        max_seqlen_kv=256,
     )
     assert args == [cu_q, cu_kv, 128, 256]
 
@@ -434,9 +466,16 @@ def test_get_fa_args_v2_backward_thd():
 
     dq, dk, dv = "dq", "dk", "dv"
     args = get_fa_args(
-        False, False, "thd",
-        cu_seqlens_q="cuq", cu_seqlens_kv="cukv",
-        max_seqlen_q=128, max_seqlen_kv=256, dq=dq, dk=dk, dv=dv,
+        False,
+        False,
+        "thd",
+        cu_seqlens_q="cuq",
+        cu_seqlens_kv="cukv",
+        max_seqlen_q=128,
+        max_seqlen_kv=256,
+        dq=dq,
+        dk=dk,
+        dv=dv,
     )
     assert args == [dq, dk, dv, "cuq", "cukv", 128, 256]
 
@@ -455,8 +494,17 @@ def test_get_fa_args_v3_forward_thd_length():
         get_fa_args,
     )
 
-    args = get_fa_args(True, True, "thd", cu_seqlens_q="q", cu_seqlens_kv="k",
-                      seqused_q="sq", seqused_k="sk", max_seqlen_q=8, max_seqlen_kv=16)
+    args = get_fa_args(
+        True,
+        True,
+        "thd",
+        cu_seqlens_q="q",
+        cu_seqlens_kv="k",
+        seqused_q="sq",
+        seqused_k="sk",
+        max_seqlen_q=8,
+        max_seqlen_kv=16,
+    )
     # 4 None heads + cu pair + None + seq pair + max pair + 9 None tails
     assert len(args) == 4 + 2 + 1 + 2 + 2 + 9
     assert args[4:6] == ["q", "k"]
@@ -479,9 +527,20 @@ def test_get_fa_args_v3_backward_thd():
         get_fa_args,
     )
 
-    args = get_fa_args(False, True, "thd", cu_seqlens_q="q", cu_seqlens_kv="k",
-                       seqused_q="sq", seqused_k="sk",
-                       max_seqlen_q=8, max_seqlen_kv=16, dq="dq", dk="dk", dv="dv")
+    args = get_fa_args(
+        False,
+        True,
+        "thd",
+        cu_seqlens_q="q",
+        cu_seqlens_kv="k",
+        seqused_q="sq",
+        seqused_k="sk",
+        max_seqlen_q=8,
+        max_seqlen_kv=16,
+        dq="dq",
+        dk="dk",
+        dv="dv",
+    )
     assert args == ["q", "k", "sq", "sk", 8, 16, "dq", "dk", "dv"]
 
 
@@ -490,6 +549,7 @@ def test_get_fa_args_v3_backward_dense():
         get_fa_args,
     )
 
-    args = get_fa_args(False, True, "sbhd", max_seqlen_q=8, max_seqlen_kv=16,
-                       dq="dq", dk="dk", dv="dv")
+    args = get_fa_args(
+        False, True, "sbhd", max_seqlen_q=8, max_seqlen_kv=16, dq="dq", dk="dk", dv="dv"
+    )
     assert args == [None, None, None, None, 8, 16, "dq", "dk", "dv"]

@@ -70,9 +70,7 @@ def test_offload_context_all_layers_rejected():
 def test_offload_context_offload_stream_requires_manual():
     stream = torch.cuda.Stream()
     with pytest.raises(ValueError, match="offload_stream can be provided only if"):
-        get_cpu_offload_context(
-            enabled=True, num_layers=1, model_layers=3, offload_stream=stream
-        )
+        get_cpu_offload_context(enabled=True, num_layers=1, model_layers=3, offload_stream=stream)
 
 
 def test_offload_context_full_minus_one_warns():
@@ -118,9 +116,7 @@ def test_offload_roundtrip_plain_layers():
 def test_offload_roundtrip_te_linear():
     """TE Linear module works under the offload context (bf16, no fp8)."""
     torch.manual_seed(42)
-    te_layers = [
-        Linear(64, 64, params_dtype=torch.bfloat16, device="cuda") for _ in range(3)
-    ]
+    te_layers = [Linear(64, 64, params_dtype=torch.bfloat16, device="cuda") for _ in range(3)]
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
     x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
@@ -138,10 +134,7 @@ def test_offload_roundtrip_te_linear():
 
 def test_offload_roundtrip_te_layernorm_mlp():
     torch.manual_seed(42)
-    layers = [
-        LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device="cuda")
-        for _ in range(3)
-    ]
+    layers = [LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device="cuda") for _ in range(3)]
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
     x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
