@@ -362,18 +362,25 @@ ignored_tests:
   - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[reglu]
   - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[geglu]
   - tests/pytorch/test_onnx_export.py::test_export_transformer_layer_activation[clamped_swiglu]
-  # The entries below were hard-coded in qa/ (PRs #60 and #73) and are moved here
-  # unchanged so that every ignore is visible in the plan. The reasons are the
-  # ones recorded in qa/; they were not re-verified in this move. Restore each
-  # once it passes on A100.
-  # qa/L0_pytorch_unittest/test.sh skipped these whenever torch.cuda was
-  # available: "transformers library may not be available in CI".
+  # A100 retest, 2026-12-21, v2.17.0-cuda-ci image: all seven supported
+  # checkpoint load cases fail because baseline .pt artifacts are absent.
+  # Owner: CUDA CI test assets. Restore after CI stages versioned baselines
+  # under artifacts/tests/pytorch/test_checkpoint and the load tests pass.
   - tests/pytorch/test_checkpoint.py
-  - tests/pytorch/test_cpu_offloading.py
-  - tests/pytorch/test_cpu_offloading_v1.py
+  # The same retest passed the other five CPU-offloading-v1 cases. Only these
+  # two fail with "No fused attention backend supports this input combination!"
+  # under the default dispatch policy and shared QA's NVTE_FLASH_ATTN=0.
+  # Owner: FlagOS/CUDA fused-attention integration. Restore after both exact
+  # cases pass without overriding the default CI backend policy.
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[multihead_attention-None]
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[transformer_layer-None]
+  # Attention and KV cache each reproduced ten failures with "No fused
+  # attention backend supports this input combination!" before the diagnostic
+  # maxfail limit. Remaining cases were not certified by this retest.
+  # Owner: FlagOS/CUDA fused-attention integration. Restore or narrow these
+  # historical file exclusions after the backend works and full reruns pass.
   - tests/pytorch/attention/test_attention.py
   - tests/pytorch/attention/test_kv_cache.py
-  - tests/pytorch/test_hf_integration.py
   # qa/L0_pytorch_unittest/test.sh -k filter: "CUDA attention backward segfaults
   # in these TransformerLayer sanity families". Unit job only; the debug job
   # always ran the whole file.
