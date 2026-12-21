@@ -18,6 +18,23 @@ import sys
 import pytest
 import torch
 
+
+# True-CUDA guard for the multi-rank test at the bottom of this file:
+# vendor platforms expose devices through CUDA-compat layers where
+# device_count() > 0 but NCCL would still fail.
+def _true_cuda_count():
+    try:
+        if not torch.cuda.is_available():
+            return 0
+        return sum(
+            1
+            for i in range(torch.cuda.device_count())
+            if "nvidia" in torch.cuda.get_device_name(i).lower()
+        )
+    except Exception:
+        return 0
+
+
 sys.path = [str(__import__("pathlib").Path(__file__).resolve().parent.parent)] + sys.path
 
 from transformer_engine.pytorch.attention.dot_product_attention.context_parallel import (
@@ -173,6 +190,9 @@ def _cp_rank_worker(r, init_file, out):
         dist.destroy_process_group()
 
 
+@pytest.mark.skipif(
+    _true_cuda_count() < 2, reason="requires >=2 genuine NVIDIA CUDA devices"
+)
 def test_get_batch_on_this_cp_rank_multi_rank():
     """Two NCCL ranks slice one 8-token sequence; rank r keeps chunks
     r (head) and 2*cp_size-r-1 (tail)."""

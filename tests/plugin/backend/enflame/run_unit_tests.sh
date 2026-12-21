@@ -26,7 +26,11 @@ run_suite() {
         debug) script="qa/L0_pytorch_debug_unittest/test.sh" ;;
         unittest)
             script="qa/L0_pytorch_unittest/test.sh"
-            local -x QA_PYTHON_BIN="$PYTHON_BIN"
+            # Same GCU torch + inductor as the debug suite: the coverage batch
+            # tests exercise jit lazy_compile paths and hit InductorError
+            # KeyError 'gcu' unless compile is disabled (PR #180 fourth run:
+            # 60 pytest_test_coverage failures).
+            local -x QA_PYTHON_BIN="$PYTHON_BIN" NVTE_TORCH_COMPILE=0 TORCHDYNAMO_DISABLE=1 TORCH_COMPILE_DISABLE=1
             ;;
         distributed) script="qa/L1_pytorch_distributed_unittest/test.sh" ;;
         onnx) script="qa/L1_pytorch_onnx_unittest/test.sh" ;;
