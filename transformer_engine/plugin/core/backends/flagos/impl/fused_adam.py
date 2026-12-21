@@ -43,8 +43,18 @@ def _capturable_adam_fl(
         from _native_te_adam import adam
 
         return adam(
-            tensor_lists, noop_flag, lr, beta1, beta2, eps, step, mode,
-            bias_correction, weight_decay, inv_scale, chunk_size,
+            tensor_lists,
+            noop_flag,
+            lr,
+            beta1,
+            beta2,
+            eps,
+            step,
+            mode,
+            bias_correction,
+            weight_decay,
+            inv_scale,
+            chunk_size,
         )
     active = noop_flag.reshape(-1)[0] == 0
     correction1 = 1.0
