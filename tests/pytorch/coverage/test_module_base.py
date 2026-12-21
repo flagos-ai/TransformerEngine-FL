@@ -128,7 +128,10 @@ def test_warn_missing_output_quantizer_role_is_quiet_for_builtin_recipes():
 
 
 def test_set_activation_dtype_autocast_has_priority():
+    # prepare_forward normally presets this attribute; a bare module
+    # outside that lifecycle does not have it (hit on vendor platforms).
     m = _make_module()
+    m.fast_setattr("allow_different_data_and_param_types", False)
     inp = torch.zeros(2, 2, dtype=torch.float32, device=te_device_type())
     with torch.autocast("cuda", dtype=torch.bfloat16):
         m.set_activation_dtype(inp)

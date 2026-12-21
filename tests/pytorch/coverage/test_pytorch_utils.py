@@ -39,9 +39,12 @@ from transformer_engine.pytorch.utils import (
 
 
 def test_device_compute_capability():
+    # Some vendor platforms report their own capability tuple (e.g. GCU
+    # (3, 0), NPU (0, 0)) — validate the shape/contract only, not the
+    # NVIDIA generation floor.
     cap = get_device_compute_capability()
     assert isinstance(cap, tuple) and len(cap) == 2
-    assert cap >= (8, 0)  # at least Ampere
+    assert all(isinstance(v, int) and v >= 0 for v in cap)
 
 
 # ---------------------------------------------------------------------------

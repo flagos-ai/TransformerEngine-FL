@@ -13,6 +13,8 @@ weight gradients, and state_dict round-trips. Follows the same pattern
 as test_linear.py / test_layernorm_linear.py.
 """
 
+import os
+
 import pytest
 import torch
 
@@ -325,6 +327,14 @@ def test_grouped_linear_backward_bf16():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.skipif(
+    os.environ.get("PLATFORM", "").lower() in ("ascend", "npu", "kunlunxin", "kunlun"),
+    reason=(
+        "vendor grouped GEMM creates views in no_grad mode and rejects in-place "
+        "modification during delayed wgrad (PR #180 run 50750985090; platform kernel "
+        "behavior, not a test bug)"
+    ),
+)
 def test_grouped_linear_delay_wgrad_compute():
     m = _make(num_gemms=2, delay_wgrad_compute=True)
     m.reset_parameters()

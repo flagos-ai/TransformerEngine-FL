@@ -13,6 +13,8 @@ flash paths need external backends; the unfused path is the reference
 implementation itself and always runs on A100.
 """
 
+import os
+
 import pytest
 import torch
 
@@ -618,6 +620,13 @@ def test_flash_forward_bshd(flash_backend):
     assert torch.allclose(out.float(), ref_b.float(), rtol=2e-2, atol=2e-2)
 
 
+@pytest.mark.skipif(
+    os.environ.get("PLATFORM", "").lower() in ("metax", "c550"),
+    reason=(
+        "metax triton backend fails to compile the flash backward kernel "
+        "(PR #180 run 50750985090: triton CompilationError)"
+    ),
+)
 def test_flash_backward(flash_backend):
     s, b, h, d = 64, 2, 4, 64
     q, k, v = _bf16_inputs(s, b, h, d)
