@@ -67,6 +67,23 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch.
+    # PPU (ZW810E) is CUDA-compatible: torch.cuda exposes PPU devices and the
+    # platform dispatches through the CUDA vendor path, so vendor/cuda is kept
+    # in this platform's applicable scope (see setup_ppu.sh preflight).
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/enflame/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/iluvatar/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/kunlunxin/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/metax/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/musa/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
 
 # Exact paths or directory prefixes (ending in /) owned by this platform.
 # Shared and unknown code paths conservatively trigger all platforms.
