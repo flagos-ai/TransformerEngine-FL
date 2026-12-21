@@ -145,12 +145,14 @@ run_test_step "pytest_test_hf_integration.xml" "$TE_PATH/tests/pytorch/test_hf_i
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_hf_integration.xml $TE_PATH/tests/pytorch/test_hf_integration.py" "test_hf_integration.py"
 
 # Step: Checkpoint
-# Artifact fallback mirrors upstream v2.17: generate the checkpoint artifacts
-# when the pre-provisioned path is missing instead of failing collection.
-# Nothing in docker/ or the CI scripts pre-provisions this directory today.
-if [ ! -d "$TE_PATH/artifacts/tests/pytorch/test_checkpoint" ]; then
-    python3 "$TE_PATH/tests/pytorch/test_checkpoint.py" --save-checkpoint all || test_fail "test_checkpoint.py artifact generation"
-fi
+# NOTE: the artifact-generation fallback that mirrors upstream v2.17 was
+# removed: `--save-checkpoint all` exercises MXFP8 quantization, which is not
+# supported on A100 (create_2D_tensor_map: CUDA Error: operation not
+# supported) nor on several vendor platforms — every CI platform failed at
+# this step (PR #180, run 50642096264). Keep the missing-artifact behavior
+# upstream FL had before feec42da: collection proceeds without pre-provisioned
+# artifacts. Revisit with a per-platform filtered generation if checkpoint
+# coverage is needed.
 run_test_step "pytest_test_checkpoint.xml" "$TE_PATH/tests/pytorch/test_checkpoint.py" \
 "NVTE_TEST_CHECKPOINT_ARTIFACT_PATH=$TE_PATH/artifacts/tests/pytorch/test_checkpoint python3 -m pytest --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_checkpoint.xml $TE_PATH/tests/pytorch/test_checkpoint.py" "test_checkpoint.py"
 
