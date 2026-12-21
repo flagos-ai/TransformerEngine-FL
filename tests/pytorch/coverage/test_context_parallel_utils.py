@@ -190,9 +190,7 @@ def _cp_rank_worker(r, init_file, out):
         dist.destroy_process_group()
 
 
-@pytest.mark.skipif(
-    _true_cuda_count() < 2, reason="requires >=2 genuine NVIDIA CUDA devices"
-)
+@pytest.mark.skipif(_true_cuda_count() < 2, reason="requires >=2 genuine NVIDIA CUDA devices")
 def test_get_batch_on_this_cp_rank_multi_rank():
     """Two NCCL ranks slice one 8-token sequence; rank r keeps chunks
     r (head) and 2*cp_size-r-1 (tail)."""

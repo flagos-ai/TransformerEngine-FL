@@ -22,11 +22,17 @@ import torch
 
 _cuda_ok = False
 try:
-    _cuda_ok = torch.cuda.is_available() and torch.cuda.device_count() > 0 and "nvidia" in torch.cuda.get_device_name(0).lower()
+    _cuda_ok = (
+        torch.cuda.is_available()
+        and torch.cuda.device_count() > 0
+        and "nvidia" in torch.cuda.get_device_name(0).lower()
+    )
 except Exception:
     _cuda_ok = False
 
-pytestmark = pytest.mark.skipif(not _cuda_ok, reason="CUDA vendor backend tests require a genuine NVIDIA CUDA device")
+pytestmark = pytest.mark.skipif(
+    not _cuda_ok, reason="CUDA vendor backend tests require a genuine NVIDIA CUDA device"
+)
 
 import transformer_engine.plugin.core.backends.vendor.cuda.register_ops as cuda_register
 from transformer_engine.plugin.core.backends.vendor.cuda.cuda import CUDABackend

@@ -23,6 +23,7 @@ import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 
+
 # True-CUDA guard: several vendor platforms (ascend/enflame/...) expose
 # their devices through CUDA-compatibility layers where device_count() > 0
 # but NCCL/init would still fail — verify genuine NVIDIA devices first.
@@ -40,7 +41,8 @@ def _true_cuda_count():
 
 
 pytestmark = pytest.mark.skipif(
-    _true_cuda_count() < 2, reason="multi-GPU coverage tests require >=2 genuine NVIDIA CUDA devices"
+    _true_cuda_count() < 2,
+    reason="multi-GPU coverage tests require >=2 genuine NVIDIA CUDA devices",
 )
 
 WORLD_SIZE = 2

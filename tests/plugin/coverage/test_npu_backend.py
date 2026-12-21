@@ -20,6 +20,7 @@ try:
 except ImportError:
     vendor_register = None
 
+
 # Ascend NPU device guard: this file only runs where npu devices exist.
 # Vendor platforms expose devices through different torch APIs; check the
 # current accelerator matches this backend's platform.
@@ -37,7 +38,9 @@ def _on_platform():
         return False
 
 
-pytestmark = pytest.mark.skipif(not _on_platform(), reason="Ascend NPU backend tests require the npu platform")
+pytestmark = pytest.mark.skipif(
+    not _on_platform(), reason="Ascend NPU backend tests require the npu platform"
+)
 
 
 # ---------------------------------------------------------------------------
