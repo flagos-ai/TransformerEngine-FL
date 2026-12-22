@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1060,6 +1061,141 @@ class PytestSelectionTests(unittest.TestCase):
                 self.assertEqual(runner._run_script(group), 0)
             self.assertEqual(ET.parse(root / "ignored.xml").findall(".//testcase"), [])
             self.assertEqual(len(ET.parse(root / "kept.xml").findall(".//testcase")), 1)
+
+
+class SharedPytestCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.runner = ROOT / "tests/test_utils/run_ci_test_group.py"
+        self.env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith(("TE_CI_", "TE_TEST_"))
+            and key not in ("PYTEST_PLUGINS", "PYTEST_ADDOPTS")
+        }
+        self.env.update(
+            GITHUB_WORKSPACE=str(self.root),
+            PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+            PYTHONPATH="/unrelated/plugin/path",
+        )
+        # A hardware-free import-time adapter, selected solely by the hook.
+        adapter = self.root / "pytest adapter.py"
+        adapter.write_text(
+            "import os, pytest, sys\n"
+            "os.environ['CI_ADAPTER_LOADED'] = 'yes'\n"
+            "raise SystemExit(pytest.main(sys.argv[1:]))\n"
+        )
+        self.adapter = shlex.join([sys.executable, str(adapter)])
+
+    def invoke(self, *arguments):
+        return subprocess.run(
+            [sys.executable, str(self.runner), "pytest", "--", *arguments],
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_shell_adapter_preserves_both_pytest_commands_and_plain_python(self):
+        (self.root / "test_probe.py").write_text(
+            "import os\ndef test_adapter(): assert os.environ['CI_ADAPTER_LOADED'] == 'yes'\n"
+        )
+        self.env.update(
+            TE_PATH=str(ROOT),
+            XML_LOG_DIR=str(self.root / "logs"),
+            QA_PYTHON_BIN=sys.executable,
+            TE_TEST_PYTEST_COMMAND=self.adapter,
+        )
+        for script, setup_marker in (
+            ("qa/L0_pytorch_unittest/test.sh", "\npip install"),
+            ("qa/L1_pytorch_distributed_unittest/test.sh", "\n# The current CUDA"),
+        ):
+            # Exercise the actual QA wrappers without installing packages or
+            # running accelerator preflight and the full hardware suites.
+            prefix = (ROOT / script).read_text().split(setup_marker, 1)[0]
+            for command, expected in (
+                ("python3 -m pytest --junitxml=report.xml test_probe.py", "1 passed"),
+                ("pytest --junitxml=report.xml test_probe.py", "1 passed"),
+                ("python3 -c 'print(\"plain-python\")'", "plain-python"),
+            ):
+                with self.subTest(script=script, command=command):
+                    result = subprocess.run(
+                        ["bash", "-c", prefix + "\n" + command],
+                        env=self.env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(expected, result.stdout)
+
+    def test_selection_and_ignore_work_with_and_without_platform_adapter(self):
+        (self.root / "test_selected.py").write_text(
+            "import os\n"
+            "def test_keep():\n"
+            "    assert os.environ.get('CI_ADAPTER_LOADED', '') == os.environ['EXPECTED_ADAPTER']\n"
+            "def test_ignore(): assert False\n"
+            "def test_unselected(): assert False\n"
+        )
+        (self.root / "test_unrelated.py").write_text("raise RuntimeError('must not import')\n")
+        self.env.update(
+            TE_CI_TEST_TARGETS_JSON=json.dumps(
+                ["test_selected.py::test_keep", "test_selected.py::test_ignore"]
+            ),
+            TE_CI_IGNORE_TEST_TARGETS_JSON=json.dumps(["test_selected.py::test_ignore"]),
+        )
+        for adapter in ("", self.adapter):
+            with self.subTest(adapter=bool(adapter)):
+                self.env.update(
+                    TE_TEST_PYTEST_COMMAND=adapter, EXPECTED_ADAPTER="yes" if adapter else ""
+                )
+                result = self.invoke(
+                    "--junitxml=report.xml", "test_selected.py", "test_unrelated.py"
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                cases = ET.parse(self.root / "report.xml").findall(".//testcase")
+                self.assertEqual([case.get("name") for case in cases], ["test_keep"])
+                self.assertIsNotNone(
+                    cases[0].find("properties/property[@name='flagcicd_test_nodeid']")
+                )
+
+    def test_skip_empty_and_failures_have_uniform_results(self):
+        scenarios = (
+            ("def test_pass(): pass\n", 0),
+            ("import pytest\npytest.skip('unsupported', allow_module_level=True)\n", 0),
+            ("# no tests\n", 5),
+            ("def test_fail(): assert False\n", 1),
+            ("raise RuntimeError('collection failed')\n", 2),
+        )
+        for adapter in ("", self.adapter):
+            self.env["TE_TEST_PYTEST_COMMAND"] = adapter
+            for source, expected in scenarios:
+                with self.subTest(adapter=bool(adapter), source=source):
+                    (self.root / "test_probe.py").write_text(source)
+                    (self.root / "report.xml").write_text(
+                        "<testsuites><testsuite><testcase><skipped/></testcase></testsuite></testsuites>"
+                    )
+                    result = self.invoke("--junit-xml", "report.xml", "test_probe.py")
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    if "pytest.skip" in source:
+                        cases = ET.parse(self.root / "report.xml").findall(".//testcase")
+                        self.assertTrue(cases)
+                        self.assertTrue(all(case.find("skipped") is not None for case in cases))
+
+    def test_adapter_cannot_reuse_stale_skip_report_and_signals_are_preserved(self):
+        for code, expected in (
+            ("raise SystemExit(5)", 5),
+            ("import os, signal; os.kill(os.getpid(), signal.SIGTERM)", 143),
+        ):
+            with self.subTest(code=code):
+                self.env["TE_TEST_PYTEST_COMMAND"] = shlex.join([sys.executable, "-c", code])
+                report = self.root / "report.xml"
+                report.write_text(
+                    "<testsuites><testsuite><testcase><skipped/></testcase></testsuite></testsuites>"
+                )
+                result = self.invoke("--junitxml=report.xml", "unused.py")
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertFalse(report.exists())
 
 
 if __name__ == "__main__":

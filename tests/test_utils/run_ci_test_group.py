@@ -232,6 +232,37 @@ def _all_reported_cases_skipped(report: Path) -> bool:
     )
 
 
+def run_pytest(arguments: list[str]) -> int:
+    """Run shared QA through the optional platform adapter with uniform results."""
+    report = None
+    for index, argument in enumerate(arguments):
+        option, separator, value = argument.partition("=")
+        if option in ("--junitxml", "--junit-xml"):
+            if not separator:
+                value = arguments[index + 1] if index + 1 < len(arguments) else ""
+            if value:
+                report = REPO_ROOT / value
+    if report is not None:
+        # A stale skip report must never turn a new empty/failed run green.
+        report.unlink(missing_ok=True)
+    env = os.environ.copy()
+    if "TE_CI_TEST_TARGETS_JSON" in env or "TE_CI_IGNORE_TEST_TARGETS_JSON" in env:
+        plugins = [
+            name.strip() for name in env.get("PYTEST_PLUGINS", "").split(",") if name.strip()
+        ]
+        if "ci_pytest_selection" not in plugins:
+            plugins.append("ci_pytest_selection")
+        env["PYTEST_PLUGINS"] = ",".join(plugins)
+    _selection_plugin_path(env)
+    result = subprocess.run(
+        [*_pytest_command(True), *arguments], cwd=REPO_ROOT, env=env, check=False
+    )
+    if result.returncode == 5 and report is not None and _all_reported_cases_skipped(report):
+        print(f"[SKIP] {report.name}: all reported cases skipped", flush=True)
+        return 0
+    return 128 - result.returncode if result.returncode < 0 else result.returncode
+
+
 def _run_pytest(group: dict[str, Any]) -> int:
     steps = group.get("steps")
     if not isinstance(steps, list) or not steps:
@@ -357,6 +388,13 @@ def cli() -> int:
     parser.add_argument("--target-env", metavar="TARGET")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if not args.list_targets and not args.target_env and args.command:
+        if args.command[0] != "pytest":
+            parser.error(f"Unknown command: {args.command[0]}")
+        arguments = args.command[1:]
+        if arguments[:1] == ["--"]:
+            arguments = arguments[1:]
+        return run_pytest(arguments)
     if args.list_targets or args.target_env:
         group = _load_group()
         if args.list_targets:

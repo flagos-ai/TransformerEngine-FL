@@ -33,7 +33,6 @@ runtime variables. All nine hardware launchers delegate debug, unittest,
 distributed and ONNX suites to the four shared `qa/` scripts. Test targets
 belong in shared QA; platform exclusions belong in `.github/configs/<platform>.yml`.
 Launchers retain runtime/device checks, timeout handling and platform adapters.
-Ascend also runs its standalone NPU checkpoint round trip after shared unit QA.
 
 All hardware integration launchers also invoke
 `qa/L1_pytorch_mcore_integration/test.sh` directly. Model defaults, communication
@@ -60,8 +59,14 @@ The test layout follows the implementation boundary:
 
 Ascend tests that need runtime compatibility setup are launched through
 `backend/npu/run_pytest.py`. The launcher applies the NPU runtime patch before
-pytest collects tests. Shared unit QA honors `TE_TEST_PYTEST_COMMAND` for this
-adapter and `QA_PYTHON_BIN` for the launcher-selected interpreter. Plugin tests
+pytest collects tests. Shared unit and distributed QA wrap existing
+`python3 -m pytest` and `pytest` commands with the public
+`run_ci_test_group.py pytest -- <pytest arguments>` entry point, which honors
+`TE_TEST_PYTEST_COMMAND` for this adapter and `QA_PYTHON_BIN` for the
+launcher-selected interpreter in the QA shell. The entry point restores the
+selection plugin, clears stale JUnit reports, and accepts exit code 5 only when
+the new report contains exclusively skipped cases. Skips remain skips and do
+not provide passing group evidence. Plugin tests
 keep their per-file process isolation and environment rules. Platform-specific
 behavior stays in `backend/npu/` and is not added to the common CI workflow.
 

@@ -123,8 +123,10 @@ routing:
   - transformer_engine/plugin/core/policy.py
 
 # Each group owns its level, paths, dependencies, execution mapping and evidence.
-# test_targets accepts paths/globs and path::class/function selectors. Its file
-# paths also trigger the owning group; paths lists additional triggers.
+# test_targets accepts paths/globs and path::class/function selectors. Only
+# targets without node selectors also trigger the owning group automatically;
+# paths lists additional triggers. Files owned only through node selectors
+# remain unmapped and fall back to full scope unless explicitly routed elsewhere.
 # Mixed files use node selectors so an unrelated passing test cannot certify a group.
 # Platform files only provide concrete launchers, environment and coverage gaps.
 # blocked groups stay in the plan ledger and are never reported as executed.
