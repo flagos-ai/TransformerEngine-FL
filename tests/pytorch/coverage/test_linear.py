@@ -13,6 +13,8 @@ reset_parameters and parameters_split.
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch.module.linear import Linear
 
 
@@ -22,7 +24,7 @@ from transformer_engine.pytorch.module.linear import Linear
 
 
 def test_linear_default_construction():
-    m = Linear(64, 32)
+    m = Linear(64, 32, device=te_device_type())
     assert m.in_features == 64
     assert m.out_features == 32
     assert m.bias is not None  # bias parameter exists (tensor, not bool)
@@ -33,7 +35,7 @@ def test_linear_default_construction():
 
 
 def test_linear_no_bias():
-    m = Linear(64, 32, bias=False)
+    m = Linear(64, 32, bias=False, device=te_device_type())
     # bias=False creates an empty bias tensor, not None
     assert m.bias is not None
     assert m.bias.numel() == 0
@@ -44,18 +46,18 @@ def test_linear_no_bias():
 
 
 def test_linear_return_bias():
-    m = Linear(64, 32, return_bias=True)
+    m = Linear(64, 32, return_bias=True, device=te_device_type())
     assert m.return_bias is True
 
 
 def test_linear_fp32_dtype():
-    m = Linear(64, 32, params_dtype=torch.float32)
+    m = Linear(64, 32, params_dtype=torch.float32, device=te_device_type())
     weight = dict(m.named_parameters())["weight"]
     assert weight.dtype == torch.float32
 
 
 def test_linear_bf16_dtype():
-    m = Linear(64, 32, params_dtype=torch.bfloat16)
+    m = Linear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     weight = dict(m.named_parameters())["weight"]
     assert weight.dtype == torch.bfloat16
 
@@ -85,9 +87,9 @@ def test_linear_parameters_split_dict():
 
 
 def test_linear_forward_bf16():
-    m = Linear(64, 32, params_dtype=torch.bfloat16, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -107,9 +109,9 @@ def test_linear_forward_bf16():
 
 
 def test_linear_forward_fp32():
-    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -126,9 +128,9 @@ def test_linear_forward_fp32():
 
 
 def test_linear_forward_no_bias():
-    m = Linear(64, 32, bias=False, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, bias=False, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -140,9 +142,9 @@ def test_linear_forward_no_bias():
 
 
 def test_linear_forward_return_bias():
-    m = Linear(64, 32, return_bias=True, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, return_bias=True, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         result = m(x)
@@ -154,9 +156,9 @@ def test_linear_forward_return_bias():
 
 
 def test_linear_forward_3d_input():
-    m = Linear(64, 32, params_dtype=torch.bfloat16, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(2, 8, 64, dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(2, 8, 64, dtype=torch.bfloat16, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -170,9 +172,9 @@ def test_linear_forward_3d_input():
 
 
 def test_linear_backward_bf16():
-    m = Linear(64, 32, params_dtype=torch.bfloat16, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type())
 
     out = m(x)
     loss = out.sum()
@@ -186,9 +188,9 @@ def test_linear_backward_bf16():
 
 
 def test_linear_backward_fp32():
-    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out = m(x)
     loss = out.sum()
@@ -206,7 +208,7 @@ def test_linear_backward_fp32():
 
 
 def test_linear_reset_parameters_reinitializes():
-    m = Linear(16, 8, params_dtype=torch.float32, device="cuda")
+    m = Linear(16, 8, params_dtype=torch.float32, device=te_device_type())
     weight_before = m.weight.detach().clone()
     m.reset_parameters()
     weight_after = m.weight.detach()
@@ -220,7 +222,7 @@ def test_linear_reset_parameters_deferred():
     # Vendor platforms expose their devices through CUDA-compat layers
     # where the resulting device type is the platform name (npu/gcu/...),
     # not "cuda" — assert the weight stayed on the current device instead.
-    m = Linear(16, 8, params_dtype=torch.float32, device="cuda")
+    m = Linear(16, 8, params_dtype=torch.float32, device=te_device_type())
     weight_before = m.weight.detach().clone()
     m.reset_parameters(defer_init=True)
     # Deferred: parameter is untouched (same values, same device)
@@ -239,14 +241,16 @@ def test_linear_reset_parameters_deferred():
 
 def test_linear_parameters_split_tuple():
     """Even split into named parameters (gate/up style)."""
-    m = Linear(64, 32, parameters_split=("gate", "up"), params_dtype=torch.float32, device="cuda")
+    m = Linear(
+        64, 32, parameters_split=("gate", "up"), params_dtype=torch.float32, device=te_device_type()
+    )
     params = dict(m.named_parameters())
     assert "gate_weight" in params and "up_weight" in params
     assert "gate_bias" in params and "up_bias" in params
     assert params["gate_weight"].shape == (16, 64)
     assert params["up_weight"].shape == (16, 64)
     # forward through the split params produces the concatenated output
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         out = m(x)
     assert out.shape == (4, 32)
@@ -257,7 +261,11 @@ def test_linear_parameters_split_tuple():
 def test_linear_parameters_split_dict():
     """Custom split sizes via a dict."""
     m = Linear(
-        64, 30, parameters_split={"a": 10, "b": 20}, params_dtype=torch.float32, device="cuda"
+        64,
+        30,
+        parameters_split={"a": 10, "b": 20},
+        params_dtype=torch.float32,
+        device=te_device_type(),
     )
     params = dict(m.named_parameters())
     assert params["a_weight"].shape == (10, 64)
@@ -266,23 +274,35 @@ def test_linear_parameters_split_dict():
 
 def test_linear_parameters_split_empty_rejected():
     with pytest.raises(ValueError, match="0 parameters"):
-        Linear(64, 32, parameters_split=(), params_dtype=torch.float32, device="cuda")
+        Linear(64, 32, parameters_split=(), params_dtype=torch.float32, device=te_device_type())
 
 
 def test_linear_parameters_split_invalid_type_rejected():
     with pytest.raises(TypeError, match="Invalid configuration"):
-        Linear(64, 32, parameters_split=[1, 2], params_dtype=torch.float32, device="cuda")
+        Linear(64, 32, parameters_split=[1, 2], params_dtype=torch.float32, device=te_device_type())
 
 
 def test_linear_parameters_split_sizes_must_sum():
     """Even split of 30 by 3 does not sum back to 31 (out_features)."""
     with pytest.raises(ValueError, match="split sizes"):
-        Linear(64, 31, parameters_split=("a", "b", "c"), params_dtype=torch.float32, device="cuda")
+        Linear(
+            64,
+            31,
+            parameters_split=("a", "b", "c"),
+            params_dtype=torch.float32,
+            device=te_device_type(),
+        )
 
 
 def test_linear_parameters_split_trailing_underscore():
     """Names keep a single trailing underscore before the suffix."""
-    m = Linear(64, 32, parameters_split=("gate_", "up"), params_dtype=torch.float32, device="cuda")
+    m = Linear(
+        64,
+        32,
+        parameters_split=("gate_", "up"),
+        params_dtype=torch.float32,
+        device=te_device_type(),
+    )
     params = dict(m.named_parameters())
     assert "gate_weight" in params  # rstrip('_') removes the trailing one
 
@@ -296,9 +316,9 @@ def test_linear_onnx_forward_gelu_style():
     """onnx_forward matches the plain forward for a warmed-up module."""
     from transformer_engine.pytorch.export import onnx_export
 
-    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         m(x)  # warm up
 
@@ -313,9 +333,9 @@ def test_linear_onnx_forward_gelu_style():
 def test_linear_onnx_forward_return_bias():
     from transformer_engine.pytorch.export import onnx_export
 
-    m = Linear(64, 32, return_bias=True, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, return_bias=True, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         m(x)
 
@@ -332,9 +352,9 @@ def test_linear_onnx_forward_return_bias():
 def test_linear_onnx_forward_requires_warmup():
     from transformer_engine.pytorch.export import onnx_export
 
-    m = Linear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = Linear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad(), onnx_export(enabled=True):
         with pytest.raises(AssertionError, match="warmed up"):
             m(x)
@@ -352,7 +372,9 @@ def test_linear_parameters_split_on_meta_rejected():
 
 def test_linear_invalid_parallel_mode_rejected():
     with pytest.raises(AssertionError, match="not supported"):
-        Linear(64, 32, parallel_mode="diagonal", params_dtype=torch.float32, device="cuda")
+        Linear(
+            64, 32, parallel_mode="diagonal", params_dtype=torch.float32, device=te_device_type()
+        )
 
 
 def test_linear_meta_device_construction():

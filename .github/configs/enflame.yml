@@ -285,8 +285,12 @@ ignored_tests:
   # reference helper still has the older arity. Restore after the image and
   # migration patch expose the same fused-SGD ABI.
   - tests/pytorch/test_fused_optimizer.py::TestFusedSGD
-  - tests/pytorch/test_hf_integration.py::test_save_and_load_hf_model
-  - tests/pytorch/test_jit.py
+  # Restored on S60 (2026-12-22, validated in the
+  # v2.17.0-enflame-ci-gems5.0.2-20261112 container against this branch):
+  # test_hf_integration.py passed (1 passed, 1 xpassed) with transformers
+  # 4.55.4 installed; test_jit.py passed 8/8 with the unittest suite's
+  # NVTE_TORCH_COMPILE=0/TORCHDYNAMO_DISABLE=1 settings (the GCU torch build
+  # has no Inductor lowering, so compile must stay disabled there).
   # Enflame vendor extension ABI mismatch: multi_tensor_compute_scale_and_scale_inv
   # rejects the arguments used by TE's scale contract. Restore after the extension
   # and image are updated together.

@@ -18,6 +18,8 @@ import os
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch.module.grouped_linear import GroupedLinear
 
 
@@ -29,7 +31,7 @@ def _make(num_gemms=3, in_features=64, out_features=128, **kwargs):
         bias=True,
         params_dtype=torch.float32,
         parallel_mode="column",
-        device="cuda",
+        device=te_device_type(),
     )
     kw.update(kwargs)
     return GroupedLinear(**kw)
@@ -140,7 +142,7 @@ def test_grouped_linear_forward_reference():
     """Per-group GEMM results match an independent reference."""
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
     m_splits = [8, 8, 8]
 
     with torch.no_grad():
@@ -155,7 +157,7 @@ def test_grouped_linear_forward_uneven_splits():
     """Uneven split sizes route each group correctly."""
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
     m_splits = [3, 11, 10]
 
     with torch.no_grad():
@@ -169,7 +171,7 @@ def test_grouped_linear_forward_zero_size_group():
     """A zero-sized group is allowed (padding use case)."""
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
     m_splits = [8, 0, 8]
 
     with torch.no_grad():
@@ -183,7 +185,7 @@ def test_grouped_linear_forward_tensor_splits():
     """m_splits as a tensor (int64) is accepted."""
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
     m_splits = torch.tensor([8, 8, 8], dtype=torch.int64)
 
     with torch.no_grad():
@@ -196,7 +198,7 @@ def test_grouped_linear_forward_tensor_splits():
 def test_grouped_linear_forward_wrong_split_count():
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
 
     with pytest.raises(ValueError, match="does not match number of GEMMs"):
         m(x, [8, 16])
@@ -211,7 +213,7 @@ def test_grouped_linear_forward_quantized_input_rejected():
     """
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
 
     with pytest.raises(TypeError, match="Data types for parameters must match"):
         m(x.type(torch.uint8).view(torch.float8_e4m3fn), [8, 8, 8])
@@ -220,7 +222,7 @@ def test_grouped_linear_forward_quantized_input_rejected():
 def test_grouped_linear_forward_bf16():
     m = _make(params_dtype=torch.bfloat16)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.bfloat16, device=te_device_type())
 
     with torch.no_grad():
         out = m(x, [8, 8, 8])
@@ -232,7 +234,7 @@ def test_grouped_linear_forward_bf16():
 def test_grouped_linear_forward_return_bias():
     m = _make(return_bias=True)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         result = m(x, [8, 8, 8])
@@ -263,7 +265,7 @@ def test_grouped_linear_forward_3d_input():
     """3D input (seq, batch, hidden) keeps leading dims."""
     m = _make(num_gemms=2)
     m.reset_parameters()
-    x = torch.randn(2, 3, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(2, 3, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x, [3, 3])
@@ -279,7 +281,7 @@ def test_grouped_linear_forward_3d_input():
 def test_grouped_linear_backward():
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8, 8])
     out.sum().backward()
 
@@ -292,7 +294,7 @@ def test_grouped_linear_backward():
 def test_grouped_linear_backward_no_bias():
     m = _make(bias=False)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8, 8])
     out.sum().backward()
 
@@ -303,7 +305,7 @@ def test_grouped_linear_backward_no_bias():
 def test_grouped_linear_backward_uneven_splits():
     m = _make(num_gemms=3)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(24, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [3, 11, 10])
     out.sum().backward()
 
@@ -314,7 +316,7 @@ def test_grouped_linear_backward_uneven_splits():
 def test_grouped_linear_backward_bf16():
     m = _make(params_dtype=torch.bfloat16)
     m.reset_parameters()
-    x = torch.randn(24, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(24, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8, 8])
     out.sum().backward()
 
@@ -338,7 +340,7 @@ def test_grouped_linear_backward_bf16():
 def test_grouped_linear_delay_wgrad_compute():
     m = _make(num_gemms=2, delay_wgrad_compute=True)
     m.reset_parameters()
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8])
     out.sum().backward()
     m.backward_dw()
@@ -352,7 +354,7 @@ def test_grouped_linear_backward_dw_noop_without_delay():
     """backward_dw is a no-op when delay_wgrad_compute is False."""
     m = _make(num_gemms=2)
     m.reset_parameters()
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8])
     out.sum().backward()
     m.backward_dw()  # should not raise
@@ -374,7 +376,7 @@ def test_grouped_linear_state_dict_keys():
 def test_grouped_linear_state_dict_roundtrip():
     m = _make(num_gemms=2)
     m.reset_parameters()
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
 
     m2 = _make(num_gemms=2)
     m2.load_state_dict(m.state_dict())
@@ -416,7 +418,7 @@ def test_grouped_linear_single_param_grouped_weight(single_param_env):
     assert m.weight is not None
     assert getattr(m, "weight0") is None
     # forward through the grouped weight
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         out = m(x, [8, 8])
     assert out.shape == (16, 128)
@@ -447,7 +449,7 @@ def test_grouped_linear_state_dict_cross_format(single_param_env):
     )
     m_single.load_state_dict(sd)
 
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         o_ref = m_per(x, [8, 8])
         o_loaded = m_single(x, [8, 8])
@@ -466,7 +468,7 @@ def test_grouped_linear_state_dict_grouped_to_per_gemm(single_param_env):
     m_per = _make(num_gemms=2)
     m_per.load_state_dict(sd)
 
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         o_ref = m_single(x, [8, 8])
         o_loaded = m_per(x, [8, 8])
@@ -487,7 +489,7 @@ def test_grouped_linear_single_param_weight_grad_needs_opt_in(single_param_env):
         single_grouped_weight=True,
         single_grouped_bias=False,
     )
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out = m(x, [8, 8])
     out.sum().backward()
 
@@ -501,7 +503,7 @@ def test_grouped_linear_single_param_weight_grad_needs_opt_in(single_param_env):
     # Opt-in: enabling requires_grad on the members restores weight grads
     for t in m.weight.quantized_tensors:
         t.requires_grad_(True)
-    x2 = torch.randn(16, 64, dtype=torch.float32, device="cuda", requires_grad=True)
+    x2 = torch.randn(16, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
     out2 = m(x2, [8, 8])
     out2.sum().backward()
     assert any(t.grad is not None and t.grad.abs().sum() > 0 for t in m.weight.quantized_tensors)
@@ -510,7 +512,7 @@ def test_grouped_linear_single_param_weight_grad_needs_opt_in(single_param_env):
 def test_grouped_linear_splits_int32_tensor():
     """int32 m_splits is cast to int64 internally."""
     m = _make(num_gemms=2)
-    x = torch.randn(16, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(16, 64, dtype=torch.float32, device=te_device_type())
     m_splits = torch.tensor([8, 8], dtype=torch.int32)
 
     with torch.no_grad():

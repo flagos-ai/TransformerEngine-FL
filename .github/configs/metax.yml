@@ -140,11 +140,12 @@ ignored_tests:
   # GroupedTensor: 88 cases fail with AttributeError: Operator 'splits_to_offsets_multi' not found,
   # plus 2 load_state_dict failures (test_grouped_linear_load_state_dict_*).
   - tests/pytorch/test_grouped_tensor.py
-  # CUDA-graph capture hits an illegal memory access on the C550 runner
-  # (PR #180 run 50750985090: 25 test_make_graphed_callables failures, all
-  # torch.AcceleratorError). Owner: metax platform. Restore after the
-  # driver/runtime supports graph capture on C550.
-  - tests/pytorch/test_cuda_graphs.py
+  # NOTE (2026-12-22 C550 retest, v2.17.0-metax-ci): test_cuda_graphs.py now
+  # passes cleanly (26 passed, 219 skipped, 0 failures, ~77s) twice on the
+  # C550 container, so the whole-file quarantine was removed. The remaining
+  # skips are FP8/SM-capability gates (C550 reports SM 8.0). Keep this file
+  # out of ignored_tests; if illegal memory access returns, quarantine the
+  # specific failing node instead of the whole file.
     # FlagGems norm kernels miss the half-precision weight-gradient tolerance
   # (test_layer_norm[*dtype1*] and [*dtype2*]: 16/16 fail assert_close).
   # Note: test_rmsnorm and test_backward_add_rmsnorm passed in full retest (2026-12-02)

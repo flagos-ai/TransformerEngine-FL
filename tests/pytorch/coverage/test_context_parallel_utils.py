@@ -18,6 +18,8 @@ import sys
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 
 # True-CUDA guard for the multi-rank test at the bottom of this file:
 # vendor platforms expose devices through CUDA-compat layers where
@@ -62,8 +64,8 @@ def _cp_setup(cp_size=2, seqlens=(8, 12), pad=8):
     cu = [0]
     for s, p in zip(seqlens, padded):
         cu.append(cu[-1] + p)
-    cu_padded = torch.tensor(cu, dtype=torch.int32, device="cuda")
-    cu_raw = torch.tensor([0, *seqlens], dtype=torch.int32, device="cuda")
+    cu_padded = torch.tensor(cu, dtype=torch.int32, device=te_device_type())
+    cu_raw = torch.tensor([0, *seqlens], dtype=torch.int32, device=te_device_type())
     return cu_raw, cu_padded
 
 
@@ -79,8 +81,8 @@ def test_get_cu_seqlens_on_cp_rank_first_half_rank0():
 def test_get_cu_seqlens_on_cp_rank_both_halves_rank0():
     """Single 8-token sequence, cp=2 (4 chunks of 2): rank 0 takes
     chunk 0 (head, 2 tokens) + chunk 3 (tail, 2 tokens) = 4 tokens."""
-    cu_raw = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
-    cu_padded = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
+    cu_raw = torch.tensor([0, 8], dtype=torch.int32, device=te_device_type())
+    cu_padded = torch.tensor([0, 8], dtype=torch.int32, device=te_device_type())
     out = get_cu_seqlens_on_cp_rank(
         cu_raw, cu_padded, cp_size=2, cp_rank=0, first_half=True, second_half=True
     )
@@ -110,12 +112,12 @@ def test_get_cu_seqlens_on_cp_rank_last_rank_partial():
 
 
 def test_seq_chunk_ids_before_attn():
-    ids = get_seq_chunk_ids_for_reordering_before_attn(2, "cuda")
+    ids = get_seq_chunk_ids_for_reordering_before_attn(2, te_device_type())
     assert ids.tolist() == [0, 2, 3, 1]
 
 
 def test_seq_chunk_ids_after_attn():
-    ids = get_seq_chunk_ids_for_reordering_after_attn(2, "cuda")
+    ids = get_seq_chunk_ids_for_reordering_after_attn(2, te_device_type())
     assert ids.tolist() == [0, 3, 1, 2]
 
 
@@ -124,16 +126,16 @@ def test_seq_chunk_ids_roundtrip():
     chunk laid out by after (or vice versa) restores identity."""
     for cp_size in (2, 4):
         n = 2 * cp_size
-        before = get_seq_chunk_ids_for_reordering_before_attn(cp_size, "cuda")
-        after = get_seq_chunk_ids_for_reordering_after_attn(cp_size, "cuda")
+        before = get_seq_chunk_ids_for_reordering_before_attn(cp_size, te_device_type())
+        after = get_seq_chunk_ids_for_reordering_after_attn(cp_size, te_device_type())
         # compose: restored[i] = after[before[i]] should be the identity
         restored = after[before.long()]
         assert restored.tolist() == list(range(n))
 
 
 def test_seq_chunk_ids_cached():
-    a = get_seq_chunk_ids_for_reordering_before_attn(2, "cuda")
-    b = get_seq_chunk_ids_for_reordering_before_attn(2, "cuda")
+    a = get_seq_chunk_ids_for_reordering_before_attn(2, te_device_type())
+    b = get_seq_chunk_ids_for_reordering_before_attn(2, te_device_type())
     assert a is b  # same cached object
 
 
@@ -147,9 +149,9 @@ def test_reorder_before_then_after_semantics():
     after: [b, cp*2, s/2, ...] -> [cp*2, b, s/2, ...] grouped as [cp, 2, ...]."""
     cp_size = 2
     b, s, h, d = 2, 8, 4, 16
-    x = torch.randn(cp_size, b, s, h, d, device="cuda")
-    before = get_seq_chunk_ids_for_reordering_before_attn(cp_size, "cuda")
-    after = get_seq_chunk_ids_for_reordering_after_attn(cp_size, "cuda")
+    x = torch.randn(cp_size, b, s, h, d, device=te_device_type())
+    before = get_seq_chunk_ids_for_reordering_before_attn(cp_size, te_device_type())
+    after = get_seq_chunk_ids_for_reordering_after_attn(cp_size, te_device_type())
 
     y = reorder_seq_chunks_for_a2a_before_attn(x, before, seq_dim=1, cp_size=cp_size)
     # [b, cp*2, s/2, h, d] — chunks split along the sequence dim
@@ -177,10 +179,10 @@ def _cp_rank_worker(r, init_file, out):
         world_size=2,
     )
     try:
-        cu = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
-        input_ids = torch.arange(8, device="cuda").unsqueeze(0)
-        labels = -100 * torch.ones(1, 8, device="cuda")
-        pos = torch.arange(8, device="cuda")
+        cu = torch.tensor([0, 8], dtype=torch.int32, device=te_device_type())
+        input_ids = torch.arange(8, device=te_device_type()).unsqueeze(0)
+        labels = -100 * torch.ones(1, 8, device=te_device_type())
+        pos = torch.arange(8, device=te_device_type())
 
         ii, ll, pp = get_batch_on_this_cp_rank(
             cu, input_ids, labels, pos, cp_group=None, qvk_format="thd"
@@ -220,8 +222,8 @@ def test_get_batch_on_this_cp_rank_multi_rank():
 
 
 def test_get_batch_unsupported_format():
-    cu = torch.zeros(2, dtype=torch.int32, device="cuda")
-    t = torch.zeros(1, 4, device="cuda")
+    cu = torch.zeros(2, dtype=torch.int32, device=te_device_type())
+    t = torch.zeros(1, 4, device=te_device_type())
     with pytest.raises(ValueError, match="Unsupported qvk_format"):
         get_batch_on_this_cp_rank(cu, t, t, t, qvk_format="bsad")
 
@@ -283,9 +285,9 @@ def test_reorder_thd_before_after_roundtrip_doc_example():
             6.0,
             7.0,
         ],
-        device="cuda",
+        device=te_device_type(),
     )
-    cu_seqlens = torch.tensor([0, 8, 16, 24, 32], dtype=torch.int32, device="cuda")
+    cu_seqlens = torch.tensor([0, 8, 16, 24, 32], dtype=torch.int32, device=te_device_type())
     cp_size = 4
 
     out = reorder_seq_chunks_before_a2a_after_attn_thd(x, cu_seqlens, cp_size)
@@ -302,7 +304,9 @@ def test_reorder_thd_before_after_roundtrip_doc_example():
 
     # Property 3: the inverse function restores the original order
     # (chunk id table from the docstring of the inverse)
-    seq_chunk_ids = torch.tensor([0, 2, 4, 6, 7, 5, 3, 1], dtype=torch.int32, device="cuda")
+    seq_chunk_ids = torch.tensor(
+        [0, 2, 4, 6, 7, 5, 3, 1], dtype=torch.int32, device=te_device_type()
+    )
     restored = reorder_seq_chunks_after_a2a_before_attn_thd(out, cu_seqlens, seq_chunk_ids, cp_size)
     assert torch.equal(restored, x)
 
@@ -318,11 +322,11 @@ def test_reorder_thd_preserves_multidim_seq_dim1():
     # one sequence of 8 tokens, cp_size=2 (4 chunks of 2): rank 0 takes
     # chunks 0+3 (tokens 0,1,6,7), rank 1 takes chunks 1+2 (2,3,4,5)
     h, d = 2, 4
-    x = torch.arange(8, device="cuda", dtype=torch.float32)
+    x = torch.arange(8, device=te_device_type(), dtype=torch.float32)
     x = x.view(1, 8, 1).expand(1, 8, h).clone()  # [b=1, s=8, h=2]
     x = x.unsqueeze(-1).expand(1, 8, h, d).clone()  # [1, 8, 2, 4]
 
-    cu = torch.tensor([0, 8], dtype=torch.int32, device="cuda")
+    cu = torch.tensor([0, 8], dtype=torch.int32, device=te_device_type())
     out = reorder_seq_chunks_before_a2a_after_attn_thd(x, cu, cp_size=2, seq_dim=1)
 
     assert out.shape == x.shape
@@ -339,10 +343,10 @@ def test_reorder_thd_preserves_multidim_seq_dim1():
 def _lse_tensors(b=2, h=4, s=8, d=16):
     """Reference-style LSE merge inputs: softmax_lse [b, h, s], out [b, s, h, d]."""
     torch.manual_seed(42)
-    lse = torch.randn(b, h, s, dtype=torch.float32, device="cuda")
-    lse_step = torch.randn(b, h, s, dtype=torch.float32, device="cuda")
-    out = torch.randn(b, s, h, d, dtype=torch.float32, device="cuda")
-    out_step = torch.randn(b, s, h, d, dtype=torch.float32, device="cuda")
+    lse = torch.randn(b, h, s, dtype=torch.float32, device=te_device_type())
+    lse_step = torch.randn(b, h, s, dtype=torch.float32, device=te_device_type())
+    out = torch.randn(b, s, h, d, dtype=torch.float32, device=te_device_type())
+    out_step = torch.randn(b, s, h, d, dtype=torch.float32, device=te_device_type())
     return lse, lse_step, out, out_step
 
 
@@ -407,10 +411,10 @@ def test_flash_fwd_second_half_out_correction():
     #     with lse_step of shape [B, H, S/2]
     #   weight: exp(lse_step - lse_) with dim2 (H) moved to seq_dim(1),
     #     broadcast over D
-    out = torch.randn(b, 2, s // 2, h, d, device="cuda")
-    lse = torch.randn(b, h, s, device="cuda")
-    lse_step = torch.randn(b, h, s // 2, device="cuda")
-    out_step = torch.randn(b, s // 2, h, d, device="cuda")
+    out = torch.randn(b, 2, s // 2, h, d, device=te_device_type())
+    lse = torch.randn(b, h, s, device=te_device_type())
+    lse_step = torch.randn(b, h, s // 2, device=te_device_type())
+    out_step = torch.randn(b, s // 2, h, d, device=te_device_type())
 
     out_before = out.clone()
     lse_ = lse.view(*lse.shape[:-1], 2, -1)[..., 1, :]  # [b, h, s/2]
@@ -432,8 +436,8 @@ def test_flash_fwd_second_half_softmax_lse_correction():
     torch.manual_seed(42)
     # softmax_lse has shape [..., 2, s]; [..., 1, :] (the second half)
     # is merged with lse_step of the same [..., s] shape
-    lse = torch.randn(2, 2, 2, 8, device="cuda")  # [b, h, 2, s]
-    lse_step = torch.randn(2, 2, 8, device="cuda")  # matches [..., 1, :] = [b, h, s]
+    lse = torch.randn(2, 2, 2, 8, device=te_device_type())  # [b, h, 2, s]
+    lse_step = torch.randn(2, 2, 8, device=te_device_type())  # matches [..., 1, :] = [b, h, s]
 
     lse_before = lse.clone()
     lse_ = lse_before[..., 1, :]

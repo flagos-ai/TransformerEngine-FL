@@ -71,7 +71,8 @@ unit_test_matrix:
     path: tests/plugin/backend/hygon/run_unit_tests.sh
     args: [unittest]
     # PR #211 reached plugin collection at the 90-minute limit after mHC passed.
-    timeout_minutes: 120
+    # 2026-12-22: round 7/8 pytorch_unit hit the 2h job timeout; align with CUDA (240).
+    timeout_minutes: 240
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/hygon/run_unit_tests.sh
@@ -216,10 +217,18 @@ ignored_tests:
       # BW1000 shared QA pilot (2026-11-25). CUDA-version capability checks
       # call float(torch.version.cuda), which raises TypeError on DTK (None).
       # These files fail at collection. Restore when DTK is handled and they collect.
+      # Reinspected 2026-12-22 on v2.17.0-hygon-ci: all files below still fail
+      # collection at quantization.py:181 float(None), and a patched
+      # quantization.py run shows they then hit missing reference ops
+      # (quantize, fused_amax_and_scale_update_after_reduction,
+      # splits_to_offsets_multi, moe_permute_fwd) on the reference-baseline
+      # image, so none can be un-ignored yet.
       - 'tests/pytorch/test_backward_override.py'
       - 'tests/pytorch/test_cpu_offloading.py'
       - 'tests/pytorch/test_cuda_graphs.py'
       - 'tests/pytorch/test_float8_blockwise_scaling_exact.py'
+      # Also calls float(torch.version.cuda) directly at test file line 46;
+      # needs a test-side fix even after the product fix lands.
       - 'tests/pytorch/test_float8blockwisetensor.py'
       - 'tests/pytorch/test_grouped_linear.py'
       - 'tests/pytorch/test_grouped_tensor.py'
@@ -230,6 +239,9 @@ ignored_tests:
       - 'tests/pytorch/test_torch_compile.py'
       # FP8 blockwise GEMM hits the same TypeError in the test body.
       # Restore after the DTK capability check and a targeted rerun pass.
+      # 2026-12-22: collects, but the test body calls
+      # is_fp8_block_scaling_available(); with the patched check the whole
+      # file skips (1579 skipped). Still blocked by the product defect.
       - 'tests/pytorch/test_float8_blockwise_gemm_exact.py'
       # Checkpoint requires baseline .pt files. FP8 cases also lack quantize.
       # Restore after CI stages the baselines and the supported cases pass.

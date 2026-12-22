@@ -13,6 +13,8 @@ WeightGradStore queue semantics (single-GPU, non-distributed branches).
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch.module._common import (
     WeightGradStore,
     _get_normalization_func,
@@ -42,9 +44,9 @@ def test_get_normalization_func_unknown():
 def test_apply_normalization_layernorm_reference():
     """apply_normalization(LayerNorm) matches the analytic reference."""
     torch.manual_seed(42)
-    x = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    w = torch.randn(64, dtype=torch.float32, device="cuda")
-    b = torch.randn(64, dtype=torch.float32, device="cuda")
+    x = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    w = torch.randn(64, dtype=torch.float32, device=te_device_type())
+    b = torch.randn(64, dtype=torch.float32, device=te_device_type())
 
     mu, rsigma = None, None
     out, mu, rsigma = apply_normalization(
@@ -58,8 +60,8 @@ def test_apply_normalization_layernorm_reference():
 
 def test_apply_normalization_rmsnorm_reference():
     torch.manual_seed(42)
-    x = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    w = torch.randn(64, dtype=torch.float32, device="cuda")
+    x = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    w = torch.randn(64, dtype=torch.float32, device=te_device_type())
 
     out, _, rsigma = apply_normalization(
         x, None, w, None, 1e-5, None, torch.float32, "RMSNorm", 0, False
@@ -74,7 +76,7 @@ def test_apply_normalization_rmsnorm_reference():
 
 
 def test_noop_cat_single_tensor():
-    t = torch.randn(4, 8, device="cuda")
+    t = torch.randn(4, 8, device=te_device_type())
     out = noop_cat([t])
     assert out is t
 
@@ -86,7 +88,7 @@ def test_noop_cat_empty():
 
 def test_noop_cat_contiguous_views_noop():
     """Views carved out of one buffer concatenate into a strided view."""
-    buf = torch.randn(16, 8, device="cuda")
+    buf = torch.randn(16, 8, device=te_device_type())
     a = buf[:6]
     b = buf[6:11]
     c = buf[11:]
@@ -99,8 +101,8 @@ def test_noop_cat_contiguous_views_noop():
 
 def test_noop_cat_out_of_place_fallback():
     """Independent tensors trigger torch.cat semantics."""
-    a = torch.randn(4, 8, device="cuda")
-    b = torch.randn(6, 8, device="cuda")
+    a = torch.randn(4, 8, device=te_device_type())
+    b = torch.randn(6, 8, device=te_device_type())
     out = noop_cat([a, b], dim=0)
     assert out.shape == (10, 8)
     assert torch.equal(out, torch.cat([a, b], dim=0))
@@ -108,7 +110,7 @@ def test_noop_cat_out_of_place_fallback():
 
 
 def test_noop_cat_dim1():
-    buf = torch.randn(8, 16, device="cuda")
+    buf = torch.randn(8, 16, device=te_device_type())
     a, b = buf[:, :7], buf[:, 7:]
     out = noop_cat([a, b], dim=1)
     assert out.shape == (8, 16)
@@ -116,29 +118,29 @@ def test_noop_cat_dim1():
 
 
 def test_noop_cat_negative_dim():
-    a = torch.randn(4, 8, device="cuda")
-    b = torch.randn(6, 8, device="cuda")
+    a = torch.randn(4, 8, device=te_device_type())
+    b = torch.randn(6, 8, device=te_device_type())
     out = noop_cat([a, b], dim=-2)
     assert out.shape == (10, 8)
 
 
 def test_noop_cat_invalid_dim():
-    a = torch.randn(4, 8, device="cuda")
+    a = torch.randn(4, 8, device=te_device_type())
     with pytest.raises(ValueError, match="along dim"):
         noop_cat([a, a], dim=5)
 
 
 def test_noop_cat_mismatched_shapes():
-    a = torch.randn(4, 8, device="cuda")
-    b = torch.randn(4, 16, device="cuda")  # differs on non-cat dim
+    a = torch.randn(4, 8, device=te_device_type())
+    b = torch.randn(4, 16, device=te_device_type())  # differs on non-cat dim
     with pytest.raises(ValueError, match="shapes"):
         noop_cat([a, b], dim=0)
 
 
 def test_noop_cat_backward_gradient_slices():
     """Backward splits grad_output along the concat dim."""
-    a = torch.randn(4, 8, device="cuda", requires_grad=True)
-    b = torch.randn(6, 8, device="cuda", requires_grad=True)
+    a = torch.randn(4, 8, device=te_device_type(), requires_grad=True)
+    b = torch.randn(6, 8, device=te_device_type(), requires_grad=True)
     out = noop_cat([a, b], dim=0)
     out.sum().backward()
     assert a.grad is not None and a.grad.shape == a.shape
@@ -149,7 +151,7 @@ def test_noop_cat_backward_gradient_slices():
 
 def test_noop_cat_noop_backward():
     """No-op path backward also splits gradients correctly."""
-    buf = torch.randn(16, 8, device="cuda")
+    buf = torch.randn(16, 8, device=te_device_type())
     a, b = buf[:6], buf[6:]
     a = a.clone().requires_grad_(True)
     b = b.clone().requires_grad_(True)
@@ -163,8 +165,8 @@ def test_noop_cat_onnx_mode():
     """In ONNX export mode, plain torch.cat is used."""
     from transformer_engine.pytorch.export import onnx_export
 
-    a = torch.randn(4, 8, device="cuda")
-    b = torch.randn(4, 8, device="cuda")
+    a = torch.randn(4, 8, device=te_device_type())
+    b = torch.randn(4, 8, device=te_device_type())
     with onnx_export(enabled=True):
         out = noop_cat([a, b], dim=0)
     assert out.shape == (8, 8)
@@ -187,7 +189,7 @@ def test_wgrad_store_enabled_queue_semantics():
     assert s.delay_wgrad_compute() is True
     assert s.context is not None
 
-    t = torch.randn(4, device="cuda")
+    t = torch.randn(4, device=te_device_type())
     s.put([t], lambda x: x * 2)
     assert s.context.qsize() == 1
 
@@ -205,7 +207,7 @@ def test_wgrad_store_pop_empty_raises():
 def test_wgrad_store_put_requires_enabled():
     s = WeightGradStore()
     with pytest.raises(AssertionError, match="not enabled"):
-        s.put([torch.randn(2, device="cuda")], lambda x: x)
+        s.put([torch.randn(2, device=te_device_type())], lambda x: x)
 
 
 def test_wgrad_store_pop_requires_enabled():
@@ -220,7 +222,7 @@ def test_wgrad_store_toggle_enable_disable():
     assert s.delay_wgrad_compute() is False
     s.enable_delay_wgrad_compute()
     assert s.delay_wgrad_compute() is True
-    s.put([torch.randn(2, device="cuda")], lambda x: x.sum())
+    s.put([torch.randn(2, device=te_device_type())], lambda x: x.sum())
     result, _ = s.pop()
     assert result.numel() == 1
 

@@ -134,7 +134,9 @@ def test_is_fp8_available_with_reason():
     available, reason = is_fp8_available(return_reason=True)
     assert isinstance(available, bool)
     assert isinstance(reason, str)
-    assert len(reason) > 0  # even when available, there's a reason string
+    # Some platforms (hygon, PR #180) report available=True with an empty
+    # reason string; only unavailable results must carry a reason.
+    assert available or len(reason) > 0
 
 
 def test_is_mxfp8_available_with_reason():

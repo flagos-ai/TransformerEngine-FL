@@ -223,7 +223,9 @@ ignored_tests:
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_sanity
       - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload
-      - tests/pytorch/test_cuda_graphs.py
+      # 2026-12-22 P800 container retest (b98d43b-kunlun-dev, set_env.sh):
+      # tests/pytorch/test_cuda_graphs.py passed (26 passed, 219 skipped) twice,
+      # so it is removed from the ignore list.
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_activation
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_basic_linear
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_clamped_swiglu

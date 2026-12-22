@@ -16,6 +16,8 @@ FP8 recipes; these tests target the bf16 paths it skips over.
 import pytest
 import torch
 
+from transformer_engine import te_device_type, te_platform
+
 from transformer_engine.pytorch.cpu_offload import (
     get_cpu_offload_context,
     is_cpu_offload_enabled,
@@ -27,7 +29,7 @@ from transformer_engine.pytorch.module import Linear, LayerNormMLP
 
 
 def _plain_layers(n=3, d=64):
-    return [torch.nn.Linear(d, d, dtype=torch.bfloat16, device="cuda") for _ in range(n)]
+    return [torch.nn.Linear(d, d, dtype=torch.bfloat16, device=te_device_type()) for _ in range(n)]
 
 
 def _run_stack(ctx, sync, layers, x):
@@ -48,7 +50,7 @@ def test_offload_context_defaults():
     ctx, sync = get_cpu_offload_context(enabled=False)
     with ctx:
         assert is_cpu_offload_enabled() is False
-    x = torch.randn(2, 2, dtype=torch.bfloat16, device="cuda")
+    x = torch.randn(2, 2, dtype=torch.bfloat16, device=te_device_type())
     assert torch.equal(sync(x), x)  # disabled sync is identity
 
 
@@ -68,7 +70,7 @@ def test_offload_context_all_layers_rejected():
 
 
 def test_offload_context_offload_stream_requires_manual():
-    stream = torch.cuda.Stream()
+    stream = te_platform().Stream()
     with pytest.raises(ValueError, match="offload_stream can be provided only if"):
         get_cpu_offload_context(enabled=True, num_layers=1, model_layers=3, offload_stream=stream)
 
@@ -78,7 +80,7 @@ def test_offload_context_full_minus_one_warns():
     with pytest.warns(UserWarning, match="not recommended"):
         ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
     layers = _plain_layers(3)
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = _run_stack(ctx, sync, layers, x)
     assert out.shape == (4, 64)
 
@@ -103,7 +105,7 @@ def test_offload_roundtrip_plain_layers():
     layers = _plain_layers(3)
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = _run_stack(ctx, sync, layers, x)
     out.sum().backward()
 
@@ -116,10 +118,12 @@ def test_offload_roundtrip_plain_layers():
 def test_offload_roundtrip_te_linear():
     """TE Linear module works under the offload context (bf16, no fp8)."""
     torch.manual_seed(42)
-    te_layers = [Linear(64, 64, params_dtype=torch.bfloat16, device="cuda") for _ in range(3)]
+    te_layers = [
+        Linear(64, 64, params_dtype=torch.bfloat16, device=te_device_type()) for _ in range(3)
+    ]
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = x
     for layer in te_layers:
         with ctx:
@@ -134,10 +138,13 @@ def test_offload_roundtrip_te_linear():
 
 def test_offload_roundtrip_te_layernorm_mlp():
     torch.manual_seed(42)
-    layers = [LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device="cuda") for _ in range(3)]
+    layers = [
+        LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device=te_device_type())
+        for _ in range(3)
+    ]
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = _run_stack(ctx, sync, layers, x)
     out.sum().backward()
 
@@ -152,7 +159,7 @@ def test_offload_roundtrip_matches_no_offload():
     layers = _plain_layers(3)
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=2, model_layers=3)
 
-    x0 = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x0 = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     x1 = x0.detach().clone().requires_grad_(True)
 
     out = _run_stack(ctx, sync, layers, x0)
@@ -182,7 +189,7 @@ def test_offload_manual_synchronization_mode():
         assert hasattr(manual, method)
 
     layers = _plain_layers(3)
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = x
     for i, layer in enumerate(layers):
         with ctx:
@@ -195,7 +202,7 @@ def test_offload_manual_synchronization_mode():
 
 def test_offload_manual_with_stream():
     """Custom offload stream is accepted in manual mode."""
-    stream = torch.cuda.Stream()
+    stream = te_platform().Stream()
     ctx, sync, manual = get_cpu_offload_context(
         enabled=True,
         num_layers=2,
@@ -215,7 +222,7 @@ def test_offload_manual_retain_pinned_buffers():
         retain_pinned_cpu_buffers=True,
     )
     layers = _plain_layers(3)
-    x = torch.randn(4, 64, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    x = torch.randn(4, 64, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     out = _run_stack(ctx, sync, layers, x)
     out.sum().backward()
     assert out.shape == (4, 64)
@@ -229,10 +236,10 @@ def test_offload_manual_retain_pinned_buffers():
 def test_offload_marker_helpers_accept_tensors():
     """start_offload / mark_not_offload / mark_activation_offload run on
     plain CUDA tensors without error (no-op outside an offload context)."""
-    t = torch.randn(4, 8, dtype=torch.bfloat16, device="cuda")
+    t = torch.randn(4, 8, dtype=torch.bfloat16, device=te_device_type())
     start_offload(t)
     mark_not_offload(t)
-    t2 = torch.randn(4, 8, dtype=torch.bfloat16, device="cuda")
+    t2 = torch.randn(4, 8, dtype=torch.bfloat16, device=te_device_type())
     mark_activation_offload(t, t2)
 
 
@@ -246,14 +253,14 @@ def test_offload_sync_input_validation():
     ctx, sync = get_cpu_offload_context(enabled=True, num_layers=1, model_layers=3)
 
     # Case 1: no layer set — context never entered
-    t = torch.randn(4, 8, dtype=torch.bfloat16, device="cuda", requires_grad=True)
+    t = torch.randn(4, 8, dtype=torch.bfloat16, device=te_device_type(), requires_grad=True)
     with pytest.raises(RuntimeError, match="no layer has been set"):
         sync(t)
 
     # Case 2: tensor without requires_grad (context entered once, then exited)
-    layer = torch.nn.Linear(8, 8, dtype=torch.bfloat16, device="cuda")
-    x = torch.randn(4, 8, dtype=torch.bfloat16, device="cuda")  # no grad
+    layer = torch.nn.Linear(8, 8, dtype=torch.bfloat16, device=te_device_type())
+    x = torch.randn(4, 8, dtype=torch.bfloat16, device=te_device_type())  # no grad
     with ctx:
         out = layer(x)
     with pytest.raises(ValueError, match="must require grad"):
-        sync(torch.randn(4, 8, dtype=torch.bfloat16, device="cuda"))
+        sync(torch.randn(4, 8, dtype=torch.bfloat16, device=te_device_type()))

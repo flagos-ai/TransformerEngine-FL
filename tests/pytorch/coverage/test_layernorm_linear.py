@@ -14,11 +14,13 @@ gradient flow. Follows the same pattern as test_linear.py.
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch.module.layernorm_linear import LayerNormLinear
 
 
 def _bf16(rows, cols):
-    return torch.randn(rows, cols, dtype=torch.bfloat16, device="cuda")
+    return torch.randn(rows, cols, dtype=torch.bfloat16, device=te_device_type())
 
 
 def _ref_layernorm(x, weight, bias, eps=1e-5):
@@ -41,7 +43,7 @@ def _ref_rmsnorm(x, weight, eps=1e-5):
 
 
 def test_ln_linear_default():
-    m = LayerNormLinear(64, 32)
+    m = LayerNormLinear(64, 32, device=te_device_type())
     assert m.in_features == 64
     assert m.out_features == 32
     assert m.normalization == "LayerNorm"
@@ -51,7 +53,7 @@ def test_ln_linear_default():
 
 
 def test_ln_linear_rmsnorm():
-    m = LayerNormLinear(64, 32, normalization="RMSNorm")
+    m = LayerNormLinear(64, 32, normalization="RMSNorm", device=te_device_type())
     assert m.normalization == "RMSNorm"
 
 
@@ -61,41 +63,41 @@ def test_ln_linear_invalid_normalization():
 
 
 def test_ln_linear_no_bias():
-    m = LayerNormLinear(64, 32, bias=False)
+    m = LayerNormLinear(64, 32, bias=False, device=te_device_type())
     assert m.use_bias is False
     assert m.apply_bias is False
 
 
 def test_ln_linear_return_bias():
-    m = LayerNormLinear(64, 32, return_bias=True)
+    m = LayerNormLinear(64, 32, return_bias=True, device=te_device_type())
     assert m.return_bias is True
     assert m.apply_bias is False  # bias not applied in forward
 
 
 def test_ln_linear_return_layernorm_output():
-    m = LayerNormLinear(64, 32, return_layernorm_output=True)
+    m = LayerNormLinear(64, 32, return_layernorm_output=True, device=te_device_type())
     assert m.return_layernorm_output is True
 
 
 def test_ln_linear_zero_centered_gamma():
-    m = LayerNormLinear(64, 32, zero_centered_gamma=True)
+    m = LayerNormLinear(64, 32, zero_centered_gamma=True, device=te_device_type())
     assert m.zero_centered_gamma is True
 
 
 def test_ln_linear_bf16_dtype():
-    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16)
+    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     ln_weight = dict(m.named_parameters())["layer_norm_weight"]
     assert ln_weight.dtype == torch.bfloat16
 
 
 def test_ln_linear_fp32_dtype():
-    m = LayerNormLinear(64, 32, params_dtype=torch.float32)
+    m = LayerNormLinear(64, 32, params_dtype=torch.float32, device=te_device_type())
     ln_weight = dict(m.named_parameters())["layer_norm_weight"]
     assert ln_weight.dtype == torch.float32
 
 
 def test_ln_linear_parameters_split():
-    m = LayerNormLinear(64, 32, parameters_split=("gate", "up"))
+    m = LayerNormLinear(64, 32, parameters_split=("gate", "up"), device=te_device_type())
     params = dict(m.named_parameters())
     assert "gate_weight" in params
     assert "up_weight" in params
@@ -109,9 +111,9 @@ def test_ln_linear_parameters_split():
 
 def test_ln_linear_forward_layernorm():
     """LN(x) @ W^T + b verified against an independent reference."""
-    m = LayerNormLinear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -133,9 +135,11 @@ def test_ln_linear_forward_layernorm():
 
 def test_ln_linear_forward_rmsnorm():
     """RMSNorm(x) @ W^T + b verified against an independent reference."""
-    m = LayerNormLinear(64, 32, normalization="RMSNorm", params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(
+        64, 32, normalization="RMSNorm", params_dtype=torch.float32, device=te_device_type()
+    )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -151,7 +155,7 @@ def test_ln_linear_forward_rmsnorm():
 
 
 def test_ln_linear_forward_bf16():
-    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16, device="cuda")
+    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
     x = _bf16(4, 64)
 
@@ -165,10 +169,10 @@ def test_ln_linear_forward_bf16():
 def test_ln_linear_forward_return_ln_output():
     """return_layernorm_output=True returns (linear_out, ln_out)."""
     m = LayerNormLinear(
-        64, 32, return_layernorm_output=True, params_dtype=torch.float32, device="cuda"
+        64, 32, return_layernorm_output=True, params_dtype=torch.float32, device=te_device_type()
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         result = m(x)
@@ -180,9 +184,9 @@ def test_ln_linear_forward_return_ln_output():
 
 
 def test_ln_linear_forward_no_bias():
-    m = LayerNormLinear(64, 32, bias=False, params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(64, 32, bias=False, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -196,9 +200,9 @@ def test_ln_linear_forward_no_bias():
 
 
 def test_ln_linear_backward():
-    m = LayerNormLinear(64, 32, params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(64, 32, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out = m(x)
     loss = out.sum()
@@ -211,7 +215,7 @@ def test_ln_linear_backward():
 
 
 def test_ln_linear_backward_bf16():
-    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16, device="cuda")
+    m = LayerNormLinear(64, 32, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
     x = _bf16(4, 64)
 
@@ -229,7 +233,9 @@ def test_ln_linear_backward_bf16():
 
 def test_ln_linear_reset_layer_norm_parameters():
     """zero_centered_gamma shifts gamma init to start at zero."""
-    m = LayerNormLinear(16, 8, zero_centered_gamma=True, params_dtype=torch.float32, device="cuda")
+    m = LayerNormLinear(
+        16, 8, zero_centered_gamma=True, params_dtype=torch.float32, device=te_device_type()
+    )
     m.reset_layer_norm_parameters()
     # After reset, layer_norm_weight should be initialized around zero
     ln_w = m.layer_norm_weight.detach()

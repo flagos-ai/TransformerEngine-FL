@@ -13,6 +13,8 @@ branches, and the warmup helpers across dtypes.
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch import jit
 
 
@@ -40,8 +42,8 @@ def _ref_l2norm(x, eps):
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
 def test_jit_bias_gelu_fused(dtype):
     torch.manual_seed(42)
-    inp = torch.randn(8, 64, dtype=dtype, device="cuda")
-    bias = torch.randn(64, dtype=dtype, device="cuda")
+    inp = torch.randn(8, 64, dtype=dtype, device=te_device_type())
+    bias = torch.randn(64, dtype=dtype, device=te_device_type())
     out = jit.bias_gelu_fused(inp, bias)
     assert torch.allclose(out.float(), _ref_gelu(inp.float() + bias.float()), rtol=2e-2, atol=2e-2)
 
@@ -49,15 +51,15 @@ def test_jit_bias_gelu_fused(dtype):
 def test_jit_bias_gelu_fused_no_bias():
     """Empty/None bias falls back to the plain gelu variant."""
     torch.manual_seed(42)
-    inp = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    empty = torch.Tensor().to(device="cuda")
+    inp = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    empty = torch.Tensor().to(device=te_device_type())
     out = jit.bias_gelu_fused(inp, empty)
     assert torch.allclose(out, _ref_gelu(inp), rtol=1e-5, atol=1e-5)
 
 
 def test_jit_gelu_fused():
     torch.manual_seed(42)
-    inp = torch.randn(8, 64, dtype=torch.float32, device="cuda")
+    inp = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
     out = jit.bias_gelu_fused(inp, None)
     assert torch.allclose(out, _ref_gelu(inp), rtol=1e-5, atol=1e-5)
 
@@ -69,9 +71,9 @@ def test_jit_gelu_fused():
 
 def test_jit_bgrad_dgelu_fused():
     torch.manual_seed(42)
-    grad_out = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    inp = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    bias = torch.randn(64, dtype=torch.float32, device="cuda")
+    grad_out = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    inp = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    bias = torch.randn(64, dtype=torch.float32, device=te_device_type())
 
     bgrad, dgelu = jit.bgrad_dgelu_fused(grad_out, inp, bias)
 
@@ -83,9 +85,9 @@ def test_jit_bgrad_dgelu_fused():
 def test_jit_bgrad_dgelu_fused_no_bias():
     """Empty bias returns (None, dgelu)."""
     torch.manual_seed(42)
-    grad_out = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    inp = torch.randn(8, 64, dtype=torch.float32, device="cuda")
-    empty = torch.Tensor().to(device="cuda")
+    grad_out = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    inp = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
+    empty = torch.Tensor().to(device=te_device_type())
 
     bgrad, dgelu = jit.bgrad_dgelu_fused(grad_out, inp, empty)
 
@@ -101,7 +103,7 @@ def test_jit_bgrad_dgelu_fused_no_bias():
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
 def test_jit_l2normalization_fused(dtype):
     torch.manual_seed(42)
-    x = torch.randn(8, 64, dtype=dtype, device="cuda")
+    x = torch.randn(8, 64, dtype=dtype, device=te_device_type())
     eps = 1e-6
     out = jit.l2normalization_fused(x, eps)
     assert torch.allclose(out.float(), _ref_l2norm(x, eps).float(), rtol=2e-2, atol=2e-2)
@@ -109,7 +111,7 @@ def test_jit_l2normalization_fused(dtype):
 
 def test_jit_l2normalization_fwd_fused():
     torch.manual_seed(42)
-    x = torch.randn(8, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
     eps = 1e-6
     y, rsqrt_norm = jit.l2normalization_fwd_fused(x, eps)
     assert torch.allclose(y, _ref_l2norm(x, eps), rtol=1e-5, atol=1e-5)
@@ -120,8 +122,8 @@ def test_jit_l2normalization_fwd_fused():
 def test_jit_l2normalization_backward_fused():
     """L2-norm backward matches autograd through the reference forward."""
     torch.manual_seed(42)
-    x = torch.randn(8, 64, dtype=torch.float32, device="cuda", requires_grad=True)
-    grad_out = torch.randn(8, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(8, 64, dtype=torch.float32, device=te_device_type(), requires_grad=True)
+    grad_out = torch.randn(8, 64, dtype=torch.float32, device=te_device_type())
     eps = 1e-6
 
     # reference via autograd
@@ -141,9 +143,9 @@ def test_jit_l2normalization_backward_fused():
 def test_jit_bias_dropout_add_reference():
     """Unfused reference: dropout(x + bias) + residual with prob=0."""
     torch.manual_seed(42)
-    x = torch.randn(4, 32, dtype=torch.float32, device="cuda")
-    bias = torch.randn(32, dtype=torch.float32, device="cuda")
-    residual = torch.randn(4, 32, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 32, dtype=torch.float32, device=te_device_type())
+    bias = torch.randn(32, dtype=torch.float32, device=te_device_type())
+    residual = torch.randn(4, 32, dtype=torch.float32, device=te_device_type())
 
     out_train = jit.bias_dropout_add(x, bias, residual, 0.0, True)
     ref = residual + (x + bias)
@@ -157,8 +159,8 @@ def test_jit_get_bias_dropout_add_dispatch():
     fn_train = jit.get_bias_dropout_add(True)
     fn_inf = jit.get_bias_dropout_add(False)
     torch.manual_seed(42)
-    x = torch.randn(4, 32, dtype=torch.float32, device="cuda")
-    bias = torch.zeros(32, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 32, dtype=torch.float32, device=te_device_type())
+    bias = torch.zeros(32, dtype=torch.float32, device=te_device_type())
     residual = torch.zeros_like(x)
     torch.manual_seed(7)
     a = fn_train(x, bias, residual, 0.0)
@@ -171,9 +173,9 @@ def test_jit_bias_dropout_add_fused_train():
     """Fused train path applies dropout: p=0.5 zeroes ~half of (x+bias)
     positions and scales the kept ones by 1/(1-p)=2."""
     torch.manual_seed(42)
-    x = torch.randn(64, 128, dtype=torch.float32, device="cuda")
-    bias = torch.randn(128, dtype=torch.float32, device="cuda")
-    residual = torch.randn(64, 128, dtype=torch.float32, device="cuda")
+    x = torch.randn(64, 128, dtype=torch.float32, device=te_device_type())
+    bias = torch.randn(128, dtype=torch.float32, device=te_device_type())
+    residual = torch.randn(64, 128, dtype=torch.float32, device=te_device_type())
 
     out = jit.bias_dropout_add_fused_train(x, bias, residual, 0.5)
     dropped = (x + bias).abs() > 1e-3  # positions where input is nonzero
@@ -189,9 +191,9 @@ def test_jit_bias_dropout_add_fused_train():
 
 def test_jit_bias_dropout_add_fused_inference():
     torch.manual_seed(42)
-    x = torch.randn(8, 32, dtype=torch.float32, device="cuda")
-    bias = torch.randn(32, dtype=torch.float32, device="cuda")
-    residual = torch.randn(8, 32, dtype=torch.float32, device="cuda")
+    x = torch.randn(8, 32, dtype=torch.float32, device=te_device_type())
+    bias = torch.randn(32, dtype=torch.float32, device=te_device_type())
+    residual = torch.randn(8, 32, dtype=torch.float32, device=te_device_type())
 
     out = jit.bias_dropout_add_fused_inference(x, bias, residual, 0.5)
     ref = residual + (x + bias)  # inference: no dropout
@@ -203,13 +205,33 @@ def test_jit_bias_dropout_add_fused_inference():
 # ---------------------------------------------------------------------------
 
 
+# The product warmup helpers hardcode torch.cuda.get_rng_state() /
+# set_rng_state(), which raise on platforms built without CUDA support
+# (e.g. MUSA: "Torch not compiled with CUDA enabled"). Skip until jit.py
+# switches to te_platform().
+def _cuda_rng_available():
+    try:
+        torch.cuda.get_rng_state()
+        return True
+    except Exception:
+        return False
+
+
+_warmup_skip = pytest.mark.skipif(
+    not _cuda_rng_available(),
+    reason="jit.warmup_* uses torch.cuda RNG, unavailable without CUDA support",
+)
+
+
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16, torch.float16])
+@_warmup_skip
 def test_jit_warmup_bias_dropout_add(dtype):
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_bias_dropout_add(64, dtype, 8, 2)
     assert torch.equal(state_before, torch.cuda.get_rng_state())
 
 
+@_warmup_skip
 def test_jit_warmup_bias_dropout_add_all_dtypes():
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_bias_dropout_add_all_dtypes(64, 8, 2)
@@ -217,12 +239,14 @@ def test_jit_warmup_bias_dropout_add_all_dtypes():
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16, torch.float16])
+@_warmup_skip
 def test_jit_warmup_bias_gelu(dtype):
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_bias_gelu(64, dtype, 8, 2)
     assert torch.equal(state_before, torch.cuda.get_rng_state())
 
 
+@_warmup_skip
 def test_jit_warmup_bias_gelu_all_dtypes():
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_bias_gelu_all_dtypes(64, 8, 2)
@@ -230,12 +254,14 @@ def test_jit_warmup_bias_gelu_all_dtypes():
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16, torch.float16])
+@_warmup_skip
 def test_jit_warmup_l2normalization(dtype):
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_l2normalization(64, dtype, 8, 2)
     assert torch.equal(state_before, torch.cuda.get_rng_state())
 
 
+@_warmup_skip
 def test_jit_warmup_l2normalization_all_dtypes():
     state_before = torch.cuda.get_rng_state()
     jit.warmup_jit_l2normalization_all_dtypes(64, 8, 2)
@@ -262,7 +288,7 @@ def test_jit_lazy_compile_defers_and_runs():
         calls.append(1)
         return x + 1
 
-    out = add_one(torch.ones(4, device="cuda"))
-    assert torch.equal(out, torch.full((4,), 2.0, device="cuda"))
+    out = add_one(torch.ones(4, device=te_device_type()))
+    assert torch.equal(out, torch.full((4,), 2.0, device=te_device_type()))
     # wrapper is invoked (whether torch.compile kicks in is env-dependent)
     assert len(calls) >= 1

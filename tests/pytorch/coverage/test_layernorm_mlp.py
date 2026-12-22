@@ -15,6 +15,8 @@ store path. Follows the same pattern as test_layernorm_linear.py.
 import pytest
 import torch
 
+from transformer_engine import te_device_type
+
 from transformer_engine.pytorch.module.layernorm_mlp import (
     LayerNormMLP,
     _act_func,
@@ -23,7 +25,7 @@ from transformer_engine.pytorch.module.layernorm_mlp import (
 
 
 def _bf16(rows, cols):
-    return torch.randn(rows, cols, dtype=torch.bfloat16, device="cuda")
+    return torch.randn(rows, cols, dtype=torch.bfloat16, device=te_device_type())
 
 
 def _ref_layernorm(x, weight, bias, eps=1e-5):
@@ -144,7 +146,7 @@ def test_act_func_returns_table_entry():
     # behavior instead: the returned callable is invocable and matches the
     # table entry's underlying op name.
     fwd, bwd, _fused = _act_func("gelu", None)
-    x = torch.randn(4, 8, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 8, dtype=torch.float32, device=te_device_type())
     out = fwd(x, None)
     ref = torch.nn.functional.gelu(x, approximate="tanh")
     assert torch.allclose(out, ref, rtol=1e-5, atol=1e-5)
@@ -157,7 +159,7 @@ def test_act_func_returns_table_entry():
 
 
 def test_mlp_default():
-    m = LayerNormMLP(64, 128)
+    m = LayerNormMLP(64, 128, device=te_device_type())
     assert m.normalization == "LayerNorm"
     assert m.use_bias is True
     assert m.return_bias is False
@@ -167,7 +169,7 @@ def test_mlp_default():
 
 
 def test_mlp_rmsnorm():
-    m = LayerNormMLP(64, 128, normalization="RMSNorm")
+    m = LayerNormMLP(64, 128, normalization="RMSNorm", device=te_device_type())
     assert m.normalization == "RMSNorm"
     assert m.layer_norm_bias is None
 
@@ -178,49 +180,49 @@ def test_mlp_invalid_normalization():
 
 
 def test_mlp_no_bias():
-    m = LayerNormMLP(64, 128, bias=False)
+    m = LayerNormMLP(64, 128, bias=False, device=te_device_type())
     assert m.use_bias is False
     assert m.apply_bias is False
 
 
 def test_mlp_return_bias():
-    m = LayerNormMLP(64, 128, return_bias=True)
+    m = LayerNormMLP(64, 128, return_bias=True, device=te_device_type())
     assert m.return_bias is True
     assert m.apply_bias is False
 
 
 def test_mlp_zero_centered_gamma():
-    m = LayerNormMLP(64, 128, zero_centered_gamma=True)
+    m = LayerNormMLP(64, 128, zero_centered_gamma=True, device=te_device_type())
     assert m.zero_centered_gamma is True
 
 
 def test_mlp_bf16_dtype():
-    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16)
+    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device=te_device_type())
     params = dict(m.named_parameters())
     assert params["fc1_weight"].dtype == torch.bfloat16
     assert params["layer_norm_weight"].dtype == torch.bfloat16
 
 
 def test_mlp_fp32_dtype():
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32)
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     assert m.fc1_weight.dtype == torch.float32
 
 
 def test_mlp_glu_activation_doubles_fc1():
     """GLU-style activations double the fc1 output features."""
     for act in ("geglu", "glu", "qgeglu", "reglu", "sreglu", "swiglu", "clamped_swiglu"):
-        m = LayerNormMLP(64, 128, activation=act)
+        m = LayerNormMLP(64, 128, activation=act, device=te_device_type())
         assert m.fc1_weight.shape == (2 * 128, 64), f"{act}: {m.fc1_weight.shape}"
 
 
 def test_mlp_non_glu_activation_fc1():
-    m = LayerNormMLP(64, 128, activation="relu")
+    m = LayerNormMLP(64, 128, activation="relu", device=te_device_type())
     assert m.fc1_weight.shape == (128, 64)
     assert m.fc2_weight.shape == (64, 128)
 
 
 def test_mlp_parameters_complete():
-    m = LayerNormMLP(64, 128)
+    m = LayerNormMLP(64, 128, device=te_device_type())
     params = dict(m.named_parameters())
     for name in (
         "layer_norm_weight",
@@ -236,7 +238,7 @@ def test_mlp_parameters_complete():
 
 
 def test_mlp_rmsnorm_no_ln_bias():
-    m = LayerNormMLP(64, 128, normalization="RMSNorm")
+    m = LayerNormMLP(64, 128, normalization="RMSNorm", device=te_device_type())
     assert m.layer_norm_bias is None
 
 
@@ -247,9 +249,9 @@ def test_mlp_rmsnorm_no_ln_bias():
 
 def test_mlp_forward_layernorm_gelu():
     """Full MLP forward verified against an independent reference."""
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -267,9 +269,11 @@ def test_mlp_forward_layernorm_gelu():
 
 
 def test_mlp_forward_rmsnorm():
-    m = LayerNormMLP(64, 128, normalization="RMSNorm", params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(
+        64, 128, normalization="RMSNorm", params_dtype=torch.float32, device=te_device_type()
+    )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -283,7 +287,7 @@ def test_mlp_forward_rmsnorm():
 
 
 def test_mlp_forward_bf16():
-    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
     x = _bf16(4, 64)
 
@@ -295,9 +299,9 @@ def test_mlp_forward_bf16():
 
 
 def test_mlp_forward_no_bias():
-    m = LayerNormMLP(64, 128, bias=False, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, bias=False, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -318,10 +322,10 @@ def test_mlp_forward_no_bias():
 def test_mlp_forward_return_ln_output():
     """return_layernorm_output=True returns (mlp_out, ln_out)."""
     m = LayerNormMLP(
-        64, 128, return_layernorm_output=True, params_dtype=torch.float32, device="cuda"
+        64, 128, return_layernorm_output=True, params_dtype=torch.float32, device=te_device_type()
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         result = m(x)
@@ -334,9 +338,9 @@ def test_mlp_forward_return_ln_output():
 
 def test_mlp_forward_return_bias():
     """return_bias=True returns (out, bias) without adding fc2 bias in GEMM."""
-    m = LayerNormMLP(64, 128, return_bias=True, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, return_bias=True, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         result = m(x)
@@ -359,9 +363,11 @@ def test_mlp_forward_return_bias():
 
 def test_mlp_forward_glu_family():
     """GLU-style activation forward with independent reference (swiglu)."""
-    m = LayerNormMLP(64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(
+        64, 128, activation="swiglu", params_dtype=torch.float32, device=te_device_type()
+    )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -381,9 +387,9 @@ def test_mlp_forward_glu_family():
 
 def test_mlp_forward_3d_input():
     """3D input (seq, batch, hidden) keeps leading dims in the output."""
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(2, 3, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(2, 3, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad():
         out = m(x)
@@ -405,10 +411,10 @@ def test_mlp_forward_bias_gelu_nvfusion_env():
     old = os.environ.get("NVTE_BIAS_GELU_NVFUSION")
     os.environ["NVTE_BIAS_GELU_NVFUSION"] = "1"
     try:
-        m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+        m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
         assert m.bias_gelu_nvfusion is True
         m.reset_parameters()
-        x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+        x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
         with torch.no_grad():
             out = m(x)
         assert out.shape == (4, 64)
@@ -434,9 +440,9 @@ def test_mlp_forward_bias_gelu_nvfusion_env():
 
 
 def test_mlp_backward():
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out = m(x)
     out.sum().backward()
@@ -450,7 +456,7 @@ def test_mlp_backward():
 
 
 def test_mlp_backward_bf16():
-    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.bfloat16, device=te_device_type())
     m.reset_parameters()
     x = _bf16(4, 64)
 
@@ -462,9 +468,9 @@ def test_mlp_backward_bf16():
 
 
 def test_mlp_backward_no_bias():
-    m = LayerNormMLP(64, 128, bias=False, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, bias=False, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out = m(x)
     out.sum().backward()
@@ -475,9 +481,11 @@ def test_mlp_backward_no_bias():
 
 def test_mlp_backward_glu_family():
     """Backward works for GLU-style (doubled fc1) activation path."""
-    m = LayerNormMLP(64, 128, activation="swiglu", params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(
+        64, 128, activation="swiglu", params_dtype=torch.float32, device=te_device_type()
+    )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out = m(x)
     out.sum().backward()
@@ -493,10 +501,10 @@ def test_mlp_backward_return_ln_output_residual():
         128,
         return_layernorm_output=True,
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     out, ln_out = m(x)
     (out.sum() + ln_out.sum()).backward()
@@ -518,7 +526,7 @@ def test_mlp_delay_wgrad_compute():
         128,
         delay_wgrad_compute=True,
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     # Params are flagged to skip the backward post hook (assert before
     # reset_parameters — it replaces parameter objects and drops the flag)
@@ -527,7 +535,7 @@ def test_mlp_delay_wgrad_compute():
             assert param.skip_backward_post_hook is True
     m.reset_parameters()
 
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     out = m(x)
     out.sum().backward()
     # Gradients deferred: weight grads not yet populated
@@ -546,10 +554,10 @@ def test_mlp_delay_wgrad_compute_no_bias():
         bias=False,
         delay_wgrad_compute=True,
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     out = m(x)
     out.sum().backward()
     m.backward_dw()
@@ -592,9 +600,9 @@ def test_mlp_onnx_forward_gelu():
     """onnx_forward path matches the reference numerics (gelu)."""
     from transformer_engine.pytorch.export import onnx_export
 
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         m(x)  # warm up: sets forwarded_at_least_once
 
@@ -615,10 +623,10 @@ def test_mlp_onnx_forward_rmsnorm_swiglu():
         normalization="RMSNorm",
         activation="swiglu",
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         m(x)
 
@@ -639,10 +647,10 @@ def test_mlp_onnx_forward_return_bias_and_ln_output():
         return_bias=True,
         return_layernorm_output=True,
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     with torch.no_grad():
         m(x)
 
@@ -662,9 +670,9 @@ def test_mlp_onnx_forward_requires_warmup():
     """Export without a prior warmup forward fails the assert."""
     from transformer_engine.pytorch.export import onnx_export
 
-    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(64, 128, params_dtype=torch.float32, device=te_device_type())
     m.reset_parameters()
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
 
     with torch.no_grad(), onnx_export(enabled=True):
         with pytest.raises(AssertionError, match="warmed up"):
@@ -683,7 +691,7 @@ def test_mlp_fuse_wgrad_accumulation():
         128,
         fuse_wgrad_accumulation=True,
         params_dtype=torch.float32,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
     # Attach main_grad buffers the way Megatron-style training does
@@ -691,7 +699,7 @@ def test_mlp_fuse_wgrad_accumulation():
         p.main_grad = torch.zeros_like(p)
         p.get_main_grad = lambda p_ref=p: p_ref.main_grad
 
-    x = torch.randn(4, 64, dtype=torch.float32, device="cuda")
+    x = torch.randn(4, 64, dtype=torch.float32, device=te_device_type())
     out = m(x)
     out.sum().backward()
 
@@ -708,7 +716,7 @@ def test_mlp_fuse_wgrad_accumulation_bf16():
         128,
         fuse_wgrad_accumulation=True,
         params_dtype=torch.bfloat16,
-        device="cuda",
+        device=te_device_type(),
     )
     m.reset_parameters()
     for p in (m.fc1_weight, m.fc2_weight):
@@ -729,7 +737,9 @@ def test_mlp_fuse_wgrad_accumulation_bf16():
 
 
 def test_mlp_reset_layer_norm_parameters():
-    m = LayerNormMLP(16, 32, zero_centered_gamma=True, params_dtype=torch.float32, device="cuda")
+    m = LayerNormMLP(
+        16, 32, zero_centered_gamma=True, params_dtype=torch.float32, device=te_device_type()
+    )
     with pytest.warns(DeprecationWarning, match="deprecated"):
         m.reset_layer_norm_parameters()
     ln_w = m.layer_norm_weight.detach()
