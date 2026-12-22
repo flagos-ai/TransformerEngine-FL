@@ -406,6 +406,15 @@ ignored_tests:
   # passed), tests/pytorch/attention/test_attention.py (304 failed /
   # 3450 skipped), tests/pytorch/attention/test_kv_cache.py (232 failed /
   # 48 passed / 296 skipped).
+  # Re-ignored (PR #180, run 50822872448): test_checkpoint.py validated on
+  # A100 with locally generated artifacts, but CI has no pre-provisioned
+  # artifacts/tests/pytorch/test_checkpoint directory and the in-test.sh
+  # generation fallback was removed (e6bb5cd0: --save-checkpoint all
+  # exercises MXFP8 quantization unsupported on A100, failing every
+  # platform's unittest). All 7 cases fail with FileNotFoundError until
+  # artifacts are pre-provisioned in the CI image or a per-platform
+  # filtered generation lands. Restore once that happens.
+  - tests/pytorch/test_checkpoint.py
   # qa/L0_pytorch_unittest/test.sh skipped these whenever torch.cuda was
   # available: "transformers library may not be available in CI".
   - tests/pytorch/test_cpu_offloading_v1.py

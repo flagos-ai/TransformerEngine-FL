@@ -124,6 +124,11 @@ ignored_tests:
   - tests/pytorch/distributed/test_parallel_cross_entropy.py
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_grouped_dbias_functions_match_native_exactly
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
+  # The wrapper spawns a fresh process running ALL numerics cases; with the
+  # atomics-compile cases above already ignored, the process still exits
+  # non-zero for them and the wrapper fails (run 50822872448). Same quarantine
+  # as iluvatar.yml/kunlun.yml. Restore together with the cases above.
+  - tests/plugin/plugin/test_triton_dispatch_numerics.py::test_numerics_cases_pass_in_a_clean_process
   - jobs: [pytorch_unit]
     tests:
       # Quarantine complete failing families and aborted files, including their

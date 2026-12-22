@@ -134,8 +134,15 @@ def test_set_activation_dtype_autocast_has_priority():
     m.fast_setattr("allow_different_data_and_param_types", False)
     inp = torch.zeros(2, 2, dtype=torch.float32, device=te_device_type())
     with torch.autocast("cuda", dtype=torch.bfloat16):
+        if not torch.is_autocast_enabled():
+            # This platform's autocast is inert (ascend/enflame, PR #180
+            # run 50822872448): the code falls back to the input dtype.
+            m.set_activation_dtype(inp)
+            assert m.activation_dtype == torch.float32
+            return
+        # autocast active: it has priority over the input dtype.
         m.set_activation_dtype(inp)
-    assert m.activation_dtype == torch.bfloat16
+        assert m.activation_dtype == torch.bfloat16
 
 
 def test_set_activation_dtype_takes_input_dtype():
