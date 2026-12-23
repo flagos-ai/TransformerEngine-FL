@@ -1898,10 +1898,11 @@ def test_core_types_and_policy_helpers(monkeypatch):
         policy_mod.bump_policy_epoch()
         assert policy_mod.get_policy_epoch() == e0 + 1
     finally:
-        # get_policy() lazily materializes the env policy, which here reads the
-        # monkeypatched TE_FL_STRICT=1; restoring it globally would leak strict
-        # mode into subsequent test files. Reset so the next lookup re-reads
-        # the real environment.
+        # get_policy() lazily materializes the env policy while TE_FL_STRICT=1
+        # is still set (monkeypatch undoes the env var only after the test
+        # returns). Reset AND remove the env var now so the next lookup sees
+        # the real environment instead of leaking strict mode into later files.
+        monkeypatch.delenv("TE_FL_STRICT", raising=False)
         policy_mod.reset_global_policy()
 
     ctxs = [

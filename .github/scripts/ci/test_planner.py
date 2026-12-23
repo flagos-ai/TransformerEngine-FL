@@ -1329,7 +1329,14 @@ class PlannerTests(unittest.TestCase):
             for name in UNIT_SUITES:
                 with self.subTest(platform=platform, suite=name):
                     if name in supported_suites:
-                        self.assertEqual(timeouts[(platform, name)], expected_timeout)
+                        # cuda pytorch_unit raised to 360 (round 9 attempt 2 hit
+                        # the 240-minute limit mid-coverage; fused_rope alone ~118m).
+                        expected = (
+                            360
+                            if (platform, name) == ("cuda", "pytorch_unit")
+                            else expected_timeout
+                        )
+                        self.assertEqual(timeouts[(platform, name)], expected)
                     else:
                         self.assertNotIn((platform, name), timeouts)
 

@@ -99,7 +99,10 @@ unit_test_matrix:
     runner: script
     path: tests/plugin/backend/cuda/run_unit_tests.sh
     args: [unittest]
-    timeout_minutes: 240
+    # 2026-12-23: round 9 attempt 2 hit the 240-minute limit mid-coverage
+    # (test_fused_rope.py alone takes ~118 min, test_mhc ~42 min, test_sanity
+    # ~22 min). Align with ppu/enflame (360) to let the full unit suite finish.
+    timeout_minutes: 360
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/cuda/run_unit_tests.sh
