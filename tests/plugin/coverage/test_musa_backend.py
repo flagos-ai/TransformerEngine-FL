@@ -35,6 +35,7 @@ from transformer_engine.plugin.core.ops import (
     NVTE_QKV_Layout,
     NVTE_Softmax_Type,
 )
+
 # Vendor MUSA modules are imported lazily: ``vendor.musa.patches`` evaluates
 # ``torch.musa.*`` at import time, which only exists on MUSA-enabled torch
 # builds. Importing them at module scope would break collection on every
