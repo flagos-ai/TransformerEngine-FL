@@ -1889,7 +1889,6 @@ def test_core_types_and_policy_helpers(monkeypatch):
     monkeypatch.setenv("TE_FL_STRICT", "1")
     p = policy_mod.policy_from_env()
     assert p.strict in (True, False)
-    old_policy = policy_mod.get_policy()
     try:
         pctx = policy_mod.policy_context(policy_mod.SelectionPolicy(strict=True))
         with pctx:
@@ -1899,7 +1898,11 @@ def test_core_types_and_policy_helpers(monkeypatch):
         policy_mod.bump_policy_epoch()
         assert policy_mod.get_policy_epoch() == e0 + 1
     finally:
-        policy_mod.set_global_policy(old_policy)
+        # get_policy() lazily materializes the env policy, which here reads the
+        # monkeypatched TE_FL_STRICT=1; restoring it globally would leak strict
+        # mode into subsequent test files. Reset so the next lookup re-reads
+        # the real environment.
+        policy_mod.reset_global_policy()
 
     ctxs = [
         policy_mod.with_strict_mode(),

@@ -24,10 +24,35 @@ import torch
 import torch.distributed as dist
 
 from transformer_engine import te_device_type
+from transformer_engine.plugin.core.policy import SelectionPolicy, get_policy, policy_context
 from transformer_engine.pytorch import cross_entropy as CE
 from transformer_engine.pytorch.triton import cross_entropy as TCE
 
 DEV = te_device_type()
+
+
+@pytest.fixture
+def _non_strict_dispatch_policy():
+    """Ensure the Triton dispatch can select the registered te.native impl.
+
+    A sibling coverage suite can leave a strict global policy behind; under
+    strict mode the selection order is truncated to its first token (flagos),
+    which never matches te.native (a REFERENCE impl). Relax only the strict
+    flag so these wrapper tests actually execute the native Python logic.
+    """
+    current = get_policy()
+    if not current.strict:
+        yield
+        return
+    relaxed = SelectionPolicy.from_dict(
+        prefer=current.prefer,
+        strict=False,
+        per_op_order={name: list(order) for name, order in current.per_op_order},
+        deny_vendors=set(current.deny_vendors),
+        allow_vendors=set(current.allow_vendors) if current.allow_vendors is not None else None,
+    )
+    with policy_context(relaxed):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -261,7 +286,7 @@ def test_parallel_cross_entropy_is_cg_capturable_forwarded(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_triton_cross_entropy_forward_single_rank(monkeypatch):
+def test_triton_cross_entropy_forward_single_rank(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_kernels(monkeypatch)
     inp, tgt = _inp_target()
     out = TCE.cross_entropy_forward(inp, tgt, 0.0, False, None, -100, False)
@@ -282,7 +307,7 @@ def test_triton_cross_entropy_forward_single_rank(monkeypatch):
     assert n_non_ignore2.item() >= 1
 
 
-def test_triton_cross_entropy_backward_single_rank(monkeypatch):
+def test_triton_cross_entropy_backward_single_rank(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_kernels(monkeypatch)
     inp, tgt = _inp_target()
     stats = torch.zeros(6, 2, dtype=torch.float32, device=DEV)
@@ -292,7 +317,7 @@ def test_triton_cross_entropy_backward_single_rank(monkeypatch):
     assert log and log[-1][0] == "cross_entropy_backward_kernel"
 
 
-def test_triton_cross_entropy_forward_tp_branch(monkeypatch):
+def test_triton_cross_entropy_forward_tp_branch(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_kernels(monkeypatch)
     gathered_rec = []
 

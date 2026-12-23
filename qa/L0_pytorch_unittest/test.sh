@@ -204,10 +204,32 @@ run_test_step "pytest_test_flex_attention.xml" "$TE_PATH/tests/pytorch/attention
 run_test_step "pytest_test_linear_mxfp8_attention.xml" "$TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py" \
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_linear_mxfp8_attention.xml $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_accuracy $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_backward" "MXFP8 attention correctness"
 
-# Coverage-focused unit tests (uplift batches, one directory-level step so
-# new files are picked up automatically).
-run_test_step "pytest_test_coverage.xml" "$TE_PATH/tests/pytorch/coverage" \
-"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage.xml $TE_PATH/tests/pytorch/coverage" "coverage"
+# Coverage-focused unit tests (uplift batches). Shared coverage files run in
+# one step so new files are picked up automatically. Controlled supplementary
+# files (test_supp_*.py) run one file per pytest process: a device-level crash
+# (e.g. SIGABRT from an illegal memory access) in one file must not kill the
+# whole coverage step and discard its already-collected coverage data or skip
+# the remaining files.
+COVERAGE_DIR="$TE_PATH/tests/pytorch/coverage"
+shopt -s nullglob
+COVERAGE_SHARED=()
+COVERAGE_SUPP=()
+for _cov_file in "$COVERAGE_DIR"/test_*.py; do
+    case "$(basename "$_cov_file")" in
+        test_supp_*.py) COVERAGE_SUPP+=("$_cov_file") ;;
+        *) COVERAGE_SHARED+=("$_cov_file") ;;
+    esac
+done
+shopt -u nullglob
+if [ "${#COVERAGE_SHARED[@]}" -gt 0 ]; then
+    run_test_step "pytest_test_coverage.xml" "$COVERAGE_DIR" \
+    "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage.xml ${COVERAGE_SHARED[*]}" "coverage"
+fi
+for _cov_file in "${COVERAGE_SUPP[@]}"; do
+    _cov_name="$(basename "$_cov_file" .py)"
+    run_test_step "pytest_test_coverage_${_cov_name}.xml" "$_cov_file" \
+    "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage_${_cov_name}.xml $_cov_file" "coverage/${_cov_name}.py"
+done
 
 # ==============================================================================
 # New Step: Plugin Core

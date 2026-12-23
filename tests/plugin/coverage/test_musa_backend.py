@@ -35,17 +35,46 @@ from transformer_engine.plugin.core.ops import (
     NVTE_QKV_Layout,
     NVTE_Softmax_Type,
 )
-from transformer_engine.plugin.core.backends.vendor.musa import (
-    musa as musa_module,
-)
-from transformer_engine.plugin.core.backends.vendor.musa import (
-    patches as vendor_patches,
-)
-from transformer_engine.plugin.core.backends.vendor.musa import (
-    register_ops as vendor_register,
-)
-from transformer_engine.plugin.core.backends.vendor.musa.flash_attention import FlashAttentionMUSA
-from transformer_engine.plugin.core.backends.vendor.musa.musa import MUSABackend
+# Vendor MUSA modules are imported lazily: ``vendor.musa.patches`` evaluates
+# ``torch.musa.*`` at import time, which only exists on MUSA-enabled torch
+# builds. Importing them at module scope would break collection on every
+# non-MUSA platform even though the tests below are skipped there.
+MUSABackend = None
+FlashAttentionMUSA = None
+musa_module = None
+vendor_patches = None
+vendor_register = None
+_vendor_modules_loaded = False
+
+
+def _load_vendor_modules():
+    """Import and cache the MUSA vendor backend modules (MUSA platform only)."""
+    global MUSABackend, FlashAttentionMUSA, musa_module, vendor_patches, vendor_register
+    global _vendor_modules_loaded
+    if _vendor_modules_loaded:
+        return
+    from transformer_engine.plugin.core.backends.vendor.musa import (
+        musa as _musa_module,
+    )
+    from transformer_engine.plugin.core.backends.vendor.musa import (
+        patches as _vendor_patches,
+    )
+    from transformer_engine.plugin.core.backends.vendor.musa import (
+        register_ops as _vendor_register,
+    )
+    from transformer_engine.plugin.core.backends.vendor.musa.flash_attention import (
+        FlashAttentionMUSA as _FlashAttentionMUSA,
+    )
+    from transformer_engine.plugin.core.backends.vendor.musa.musa import (
+        MUSABackend as _MUSABackend,
+    )
+
+    musa_module = _musa_module
+    vendor_patches = _vendor_patches
+    vendor_register = _vendor_register
+    FlashAttentionMUSA = _FlashAttentionMUSA
+    MUSABackend = _MUSABackend
+    _vendor_modules_loaded = True
 
 
 # Moore Threads MUSA device guard: this file only runs where musa devices exist.
@@ -66,6 +95,9 @@ def _on_platform():
 pytestmark = pytest.mark.skipif(
     not _on_platform(), reason="Moore Threads MUSA backend tests require the musa platform"
 )
+
+if _on_platform():
+    _load_vendor_modules()
 
 
 def _musa_device_available():
@@ -861,20 +893,18 @@ def test_get_flash_attention_class_import_defect():
 # ---------------------------------------------------------------------------
 
 
-_CUDA_API_PATCH_TARGETS = (
-    (torch.cuda, "get_device_properties"),
-    (torch.cuda, "device"),
-    (torch.cuda, "current_device"),
-    (torch.cuda, "synchronize"),
-    (torch.cuda, "is_current_stream_capturing"),
-    (torch.cuda, "manual_seed"),
-    (torch.cuda.nvtx, "range_push"),
-    (torch.cuda.nvtx, "range_pop"),
-)
-
-
 def _preserve_cuda_apis(monkeypatch):
-    for parent, attr in _CUDA_API_PATCH_TARGETS:
+    targets = (
+        (torch.cuda, "get_device_properties"),
+        (torch.cuda, "device"),
+        (torch.cuda, "current_device"),
+        (torch.cuda, "synchronize"),
+        (torch.cuda, "is_current_stream_capturing"),
+        (torch.cuda, "manual_seed"),
+        (torch.cuda.nvtx, "range_push"),
+        (torch.cuda.nvtx, "range_pop"),
+    )
+    for parent, attr in targets:
         if hasattr(parent, attr):
             monkeypatch.setattr(parent, attr, getattr(parent, attr))
 
@@ -1040,6 +1070,10 @@ def _required_args(method_name):
 
 
 def _forwarding_methods():
+    if MUSABackend is None:
+        # Non-MUSA platforms: tests are skipped via pytestmark, so no
+        # parametrization is needed (collection must not touch vendor modules).
+        return []
     names = []
     for name, member in MUSABackend.__dict__.items():
         if name.startswith("_") or name in _SPECIAL_METHODS:

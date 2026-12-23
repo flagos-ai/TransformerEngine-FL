@@ -24,6 +24,7 @@ import pytest
 import torch
 
 from transformer_engine import te_device_type
+from transformer_engine.plugin.core.policy import SelectionPolicy, get_policy, policy_context
 
 import transformer_engine_torch as tex
 from transformer_engine.pytorch import permutation as P
@@ -35,6 +36,30 @@ from transformer_engine.pytorch.tensor.mxfp8_tensor import MXFP8Tensor
 from transformer_engine.pytorch.quantized_tensor import QuantizedTensorStorage as _QTS
 
 DEV = te_device_type()
+
+
+@pytest.fixture
+def _non_strict_dispatch_policy():
+    """Ensure the Triton dispatch can select the registered te.native impl.
+
+    A sibling coverage suite can leave a strict global policy behind; under
+    strict mode the selection order is truncated to its first token (flagos),
+    which never matches te.native (a REFERENCE impl). Relax only the strict
+    flag so these wrapper tests actually execute the native Python logic.
+    """
+    current = get_policy()
+    if not current.strict:
+        yield
+        return
+    relaxed = SelectionPolicy.from_dict(
+        prefer=current.prefer,
+        strict=False,
+        per_op_order={name: list(order) for name, order in current.per_op_order},
+        deny_vendors=set(current.deny_vendors),
+        allow_vendors=set(current.allow_vendors) if current.allow_vendors is not None else None,
+    )
+    with policy_context(relaxed):
+        yield
 
 
 class _Ctx(SimpleNamespace):
@@ -1159,7 +1184,7 @@ def _patch_launchers(monkeypatch):
     return log
 
 
-def test_triton_make_row_id_map_wrapper(monkeypatch):
+def test_triton_make_row_id_map_wrapper(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_launchers(monkeypatch)
     routing = _dev_tensor(4, 3, dtype=torch.int32)
     row_map = TP.make_row_id_map(routing, 4, 3)
@@ -1172,7 +1197,7 @@ def test_triton_make_row_id_map_wrapper(monkeypatch):
     ]
 
 
-def test_triton_permute_with_mask_map_wrapper(monkeypatch):
+def test_triton_permute_with_mask_map_wrapper(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_launchers(monkeypatch)
     inp = _dev_tensor(4, 8)
     row_map = _dev_tensor(4, 7, dtype=torch.int32)
@@ -1192,7 +1217,7 @@ def test_triton_permute_with_mask_map_wrapper(monkeypatch):
     assert tuple(out2.shape) == (6, 8)
 
 
-def test_triton_unpermute_wrappers(monkeypatch):
+def test_triton_unpermute_wrappers(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_launchers(monkeypatch)
     inp = _dev_tensor(6, 8)
     row_map = _dev_tensor(4, 7, dtype=torch.int32)
@@ -1220,7 +1245,7 @@ def test_triton_unpermute_wrappers(monkeypatch):
     assert log[-1][0] == "_unpermute_bwd_with_merging_probs_kernel"
 
 
-def test_triton_chunk_sort_wrappers(monkeypatch):
+def test_triton_chunk_sort_wrappers(monkeypatch, _non_strict_dispatch_policy):
     log = _patch_launchers(monkeypatch)
     split = _dev_tensor(2, dtype=torch.int64)
     idx = _dev_tensor(2, dtype=torch.int64)

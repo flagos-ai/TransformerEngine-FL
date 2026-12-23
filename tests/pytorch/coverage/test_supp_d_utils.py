@@ -106,6 +106,11 @@ def test_empty_tensor_and_clear_tensor_data():
 
 
 def test_get_device_compute_capability(monkeypatch):
+    # Some vendor harnesses (ascend/enflame) replace the cached helper with a
+    # plain lambda; it has no cache_clear() and ignores torch.cuda, so the
+    # mocked device-properties query below cannot be exercised there.
+    if not hasattr(U._get_device_compute_capability, "cache_clear"):
+        pytest.skip("platform harness replaced _get_device_compute_capability")
     U._get_device_compute_capability.cache_clear()
     props = SimpleNamespace(major=9, minor=0)
     monkeypatch.setattr(torch.cuda, "get_device_properties", lambda d: props)

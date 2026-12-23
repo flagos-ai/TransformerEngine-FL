@@ -26,7 +26,7 @@ import pytest
 import torch
 import torch.distributed as dist
 
-from transformer_engine import te_device_type
+from transformer_engine import te_device_type, te_platform
 
 import transformer_engine_torch as tex
 from transformer_engine.pytorch import distributed as D
@@ -36,6 +36,7 @@ from transformer_engine.pytorch.tensor.float8_tensor import (
     Float8Tensor,
 )
 from transformer_engine.pytorch.tensor.mxfp8_tensor import MXFP8Tensor, MXFP8Quantizer
+from transformer_engine.pytorch.tensor import nvfp4_tensor as nv_mod
 from transformer_engine.pytorch.tensor.nvfp4_tensor import NVFP4Quantizer, NVFP4Tensor
 from transformer_engine.pytorch.tensor.float8_blockwise_tensor import (
     Float8BlockQuantizer,
@@ -79,6 +80,59 @@ def _clear_dist_caches():
     D.get_distributed_world_size.cache_clear()
     D.get_distributed_rank.cache_clear()
     del orig_states
+
+
+@pytest.fixture(autouse=True)
+def _sync_device_default_generators(monkeypatch):
+    """Populate torch.cuda.default_generators when the platform module owns them.
+
+    distributed.py's _get_cuda_rng_state/_set_cuda_rng_state index
+    torch.cuda.default_generators. Ascend's npu_patch points TE_PLATFORM at
+    torch_npu.npu without mirroring its default generators into torch.cuda, so
+    the tuple stays empty and indexing raises IndexError. Mirror the platform's
+    generators when torch.cuda has none (same approach as the MUSA patches).
+    """
+    current = getattr(torch.cuda, "default_generators", None)
+    if current:
+        yield
+        return
+    platform = te_platform()
+    generators = getattr(platform, "default_generators", None)
+    if not generators:
+        yield
+        return
+    monkeypatch.setattr(torch.cuda, "default_generators", generators, raising=False)
+    yield
+
+
+def _rht_sign_mask_supported():
+    """Device bool LShift is unsupported on some vendor runtimes (ascend/kunlun)."""
+    try:
+        v = torch.tensor([1.0, -1.0], device=DEV)
+        return bool(((v == -1) << 0).cpu().any().cpu().item())
+    except Exception:
+        return False
+
+
+def _cpu_sign_from_vector(vector):
+    mask = 0
+    for i, v in enumerate(vector.cpu().tolist()):
+        if v == -1:
+            mask |= 1 << i
+    return mask
+
+
+@pytest.fixture(autouse=True)
+def _isolate_nvfp4_rht_sign_mask(monkeypatch):
+    """Evaluate get_sign_from_vector on CPU when device bool-shift is missing.
+
+    NVFP4Quantizer() computes the RHT sign mask in its constructor. Some
+    vendor runtimes (ascend) reject device bool << int; running the same
+    bitmask loop on CPU values keeps the real constructor logic executing.
+    """
+    if not _rht_sign_mask_supported():
+        monkeypatch.setattr(nv_mod, "get_sign_from_vector", _cpu_sign_from_vector)
+    yield
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +479,9 @@ def test_get_cuda_rng_state_clone_graph_safe():
         state = D._get_cuda_rng_state(clone=True, graph_safe=True)
     except NotImplementedError:
         pytest.skip("clone_state not supported by this torch build")
-    assert isinstance(state, torch.Generator)
+    # Ascend proxies torch.Generator to _GeneratorProxy while the cloned
+    # generator is a raw torch._C.Generator, so accept both.
+    assert isinstance(state, (torch.Generator, torch._C.Generator))
 
 
 def test_set_tensor_model_parallel_attributes():
@@ -715,13 +771,39 @@ def test_checkpoint_frame_rng_cache_and_restore():
     assert frame2.graph_safe_rng_state is False
 
 
+class _FakeGraphSafeGenerator(torch.Generator):
+    """Generator subclass exposing the graph-safe API on every platform.
+
+    Some device builds (enflame GCU) ship a torch.Generator whose
+    graphsafe_get_state() raises NotImplementedError even though the
+    torch.Generator class has the attribute, so graph_safe_rng_available()
+    reports True. Overriding the methods here lets the checkpoint frame's
+    graph-safe detection branch run as real Python logic.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._graph_safe_state = object()
+
+    def graphsafe_get_state(self):
+        return self._graph_safe_state
+
+    def graphsafe_set_state(self, state):
+        self._graph_safe_state = state
+
+    def clone_state(self):
+        return self
+
+
 def test_checkpoint_frame_graph_safe_detection(monkeypatch):
-    gen = torch.Generator()
+    gen = _FakeGraphSafeGenerator()
     tracker = SimpleNamespace(get_states=lambda: {"a": gen}, set_states=lambda s: None)
     monkeypatch.setattr(D, "graph_safe_rng_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "default_generators", [gen], raising=False)
     frame = D._CheckpointFrame(lambda *a, **k: None, lambda: tracker)
     frame.cache_rng_states(forward=True)
     assert frame.graph_safe_rng_state is True
+    assert len(frame.fwd_rng_states) == 3
 
 
 def test_checkpoint_hooks_pack_unpack():
