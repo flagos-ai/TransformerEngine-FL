@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 source "$SCRIPT_DIR/set_env.sh"
+source "$SCRIPT_DIR/coverage_env.sh"
+enflame_enable_process_start_coverage
 
 XML_LOG_ROOT="$XML_LOG_DIR"
 FAIL=0
