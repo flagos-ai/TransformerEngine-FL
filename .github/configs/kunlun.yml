@@ -51,6 +51,20 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch. Kept vendor: kunlunxin.
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/enflame/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/iluvatar/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/metax/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/musa/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/cuda/*'
 
 # Device budget per multi-device test job, not the host's total card count.
 # Keep aligned with the devices exposed to the container and the test launcher.
@@ -209,7 +223,9 @@ ignored_tests:
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics
       - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_sanity
       - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload
-      - tests/pytorch/test_cuda_graphs.py
+      # 2026-12-22 P800 container retest (b98d43b-kunlun-dev, set_env.sh):
+      # tests/pytorch/test_cuda_graphs.py passed (26 passed, 219 skipped) twice,
+      # so it is removed from the ignore list.
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_activation
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_basic_linear
       - tests/pytorch/test_fusible_ops.py::TestBasicOps::test_clamped_swiglu

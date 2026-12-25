@@ -48,7 +48,7 @@ run_test_step() {
 
 
 # Step: Sanity
-SANITY_CMD="python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_sanity.xml $TE_PATH/tests/pytorch/test_sanity.py --no-header"
+SANITY_CMD="NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_sanity.xml $TE_PATH/tests/pytorch/test_sanity.py --no-header"
 run_test_step "pytest_test_sanity.xml" "$TE_PATH/tests/pytorch/test_sanity.py" "$SANITY_CMD" "test_sanity.py"
 
 
@@ -142,6 +142,14 @@ run_test_step "pytest_test_hf_integration.xml" "$TE_PATH/tests/pytorch/test_hf_i
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_hf_integration.xml $TE_PATH/tests/pytorch/test_hf_integration.py" "test_hf_integration.py"
 
 # Step: Checkpoint
+# NOTE: the artifact-generation fallback that mirrors upstream v2.17 was
+# removed: `--save-checkpoint all` exercises MXFP8 quantization, which is not
+# supported on A100 (create_2D_tensor_map: CUDA Error: operation not
+# supported) nor on several vendor platforms — every CI platform failed at
+# this step (PR #180, run 50642096264). Keep the missing-artifact behavior
+# upstream FL had before feec42da: collection proceeds without pre-provisioned
+# artifacts. Revisit with a per-platform filtered generation if checkpoint
+# coverage is needed.
 run_test_step "pytest_test_checkpoint.xml" "$TE_PATH/tests/pytorch/test_checkpoint.py" \
 "NVTE_TEST_CHECKPOINT_ARTIFACT_PATH=$TE_PATH/artifacts/tests/pytorch/test_checkpoint python3 -m pytest --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_checkpoint.xml $TE_PATH/tests/pytorch/test_checkpoint.py" "test_checkpoint.py"
 
@@ -162,10 +170,10 @@ run_test_step "pytest_test_grouped_linear.xml" "$TE_PATH/tests/pytorch/test_grou
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_linear.xml $TE_PATH/tests/pytorch/test_grouped_linear.py" "test_grouped_linear.py"
 
 run_test_step "pytest_test_grouped_mlp.xml" "$TE_PATH/tests/pytorch/test_grouped_mlp.py" \
-"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_mlp.xml $TE_PATH/tests/pytorch/test_grouped_mlp.py" "test_grouped_mlp.py"
+"NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_mlp.xml $TE_PATH/tests/pytorch/test_grouped_mlp.py" "test_grouped_mlp.py"
 
 run_test_step "pytest_test_grouped_tensor.xml" "$TE_PATH/tests/pytorch/test_grouped_tensor.py" \
-"python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_tensor.xml $TE_PATH/tests/pytorch/test_grouped_tensor.py" "test_grouped_tensor.py"
+"NVTE_GROUPED_LINEAR_SINGLE_PARAM=1 python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_grouped_tensor.xml $TE_PATH/tests/pytorch/test_grouped_tensor.py" "test_grouped_tensor.py"
 
 run_test_step "pytest_test_mhc.xml" "$TE_PATH/tests/pytorch/test_mhc.py" \
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_mhc.xml $TE_PATH/tests/pytorch/test_mhc.py" "test_mhc.py"
@@ -195,6 +203,33 @@ run_test_step "pytest_test_flex_attention.xml" "$TE_PATH/tests/pytorch/attention
 # outside this change; no performance QA or CI entry is added for now.
 run_test_step "pytest_test_linear_mxfp8_attention.xml" "$TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py" \
 "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_linear_mxfp8_attention.xml $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_accuracy $TE_PATH/tests/pytorch/attention/test_linear_mxfp8_attention.py::TestLinearMXFP8Attention::test_backward" "MXFP8 attention correctness"
+
+# Coverage-focused unit tests (uplift batches). Shared coverage files run in
+# one step so new files are picked up automatically. Controlled supplementary
+# files (test_supp_*.py) run one file per pytest process: a device-level crash
+# (e.g. SIGABRT from an illegal memory access) in one file must not kill the
+# whole coverage step and discard its already-collected coverage data or skip
+# the remaining files.
+COVERAGE_DIR="$TE_PATH/tests/pytorch/coverage"
+shopt -s nullglob
+COVERAGE_SHARED=()
+COVERAGE_SUPP=()
+for _cov_file in "$COVERAGE_DIR"/test_*.py; do
+    case "$(basename "$_cov_file")" in
+        test_supp_*.py) COVERAGE_SUPP+=("$_cov_file") ;;
+        *) COVERAGE_SHARED+=("$_cov_file") ;;
+    esac
+done
+shopt -u nullglob
+if [ "${#COVERAGE_SHARED[@]}" -gt 0 ]; then
+    run_test_step "pytest_test_coverage.xml" "$COVERAGE_DIR" \
+    "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage.xml ${COVERAGE_SHARED[*]}" "coverage"
+fi
+for _cov_file in "${COVERAGE_SUPP[@]}"; do
+    _cov_name="$(basename "$_cov_file" .py)"
+    run_test_step "pytest_test_coverage_${_cov_name}.xml" "$_cov_file" \
+    "python3 -m pytest -s -v --tb=auto --junitxml=$XML_LOG_DIR/pytest_test_coverage_${_cov_name}.xml $_cov_file" "coverage/${_cov_name}.py"
+done
 
 # ==============================================================================
 # New Step: Plugin Core

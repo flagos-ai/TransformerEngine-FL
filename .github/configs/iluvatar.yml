@@ -47,6 +47,20 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch. Kept vendor: iluvatar.
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/enflame/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/kunlunxin/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/metax/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/musa/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/cuda/*'
 unit_test_matrix:
   - name: pytorch_debug
     runner: script
@@ -100,8 +114,18 @@ ignored_tests:
   # CoreX baseline: these files have no passing device evidence or have known
   # hangs/runtime contract failures. Restore each file after isolated reruns pass.
   - tests/pytorch/test_cuda_graphs.py
-  - tests/pytorch/test_cpu_offloading.py
-  - tests/pytorch/test_cpu_offloading_v1.py
+  # Narrowed 2026-12-22 (BI-V150 container, TE_FL_STRICT=0): the full files pass
+  # except the cases below (test_cpu_offloading.py: 93 passed / 3 failed;
+  # test_cpu_offloading_v1.py: 5 passed / 2 failed), so only the failing cases
+  # stay quarantined. Restore each case after an isolated rerun passes.
+  - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory[None-None-multihead_attention]
+  # Round 9 CI (run 51143114252, iluvatar job): this case also exceeds tolerance
+  # (939.01 vs 842.51 +/- 84.0), so it joins the narrowed quarantine.
+  - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_memory[None-None-transformer_layer]
+  - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics[UnfusedAttention-True-True-multihead_attention-None-None]
+  - tests/pytorch/test_cpu_offloading.py::TestTELayers::test_numerics[UnfusedAttention-True-True-transformer_layer-None-None]
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[multihead_attention-None]
+  - tests/pytorch/test_cpu_offloading_v1.py::test_cpu_offload[transformer_layer-None]
   - tests/pytorch/attention/test_attention.py
   - tests/pytorch/attention/test_kv_cache.py
   - tests/pytorch/test_checkpoint.py
@@ -199,6 +223,10 @@ ignored_tests:
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-16-4096-5]
+  # Round 9 CI (run 51143114252, attempt 2, iluvatar job): te_permute backward
+  # mismatch (float16, 4096 tokens, 7 experts, topK=2). Observed only after the
+  # file-level ignore was narrowed; quarantine this exact case.
+  - tests/pytorch/test_permutation.py::test_permutation_mask_map[True-2039-2-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_and_padding_mask_map
   - tests/pytorch/test_permutation.py::test_permutation_and_padding_with_merging_probs
   - tests/pytorch/test_permutation.py::test_permutation_mask_map_empty_input[False-5]
@@ -224,8 +252,27 @@ ignored_tests:
   # Unit job only: these pass in the debug job (shared script, nvinspect on).
   - jobs: [pytorch_unit]
     tests:
-      # CoreX baseline file (see the file list above).
-      - tests/pytorch/test_numerics.py
+      # Narrowed 2026-12-22 (BI-V150 container, TE_FL_STRICT=0, PYTORCH_JIT=0
+      # NVTE_TORCH_COMPILE=0 NVTE_ALLOW_NONDETERMINISTIC_ALGO=0 NVTE_FUSED_ATTN=0):
+      # 605 passed / 18 failed; only the failed cases stay quarantined.
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-0.1-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-0.1-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-0.001-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-0.001-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-1e-05-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-1e-05-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-1e-07-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[True-1e-07-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-0.1-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-0.1-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-0.001-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-0.001-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-1e-05-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-1e-05-126m-2-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-1e-07-126m-1-dtype1]'
+      - 'tests/pytorch/test_numerics.py::test_layernorm_accuracy[False-1e-07-126m-2-dtype1]'
+      - tests/pytorch/test_numerics.py::test_gpt_cuda_graph[126m-1-dtype1]
+      - tests/pytorch/test_numerics.py::test_gpt_cuda_graph[126m-2-dtype1]
       # splits_to_offsets_multi is not registered in the plugin op manager, and
       # GroupedLinear state_dict load/weight tests fail on this CoreX baseline.
       - tests/pytorch/test_grouped_tensor.py::TestGroupedTensor::test_splits_to_offsets_multi
