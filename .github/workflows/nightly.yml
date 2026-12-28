@@ -27,8 +27,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: nightly-${{ github.ref }}
-  cancel-in-progress: false
+  group: nightly-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
