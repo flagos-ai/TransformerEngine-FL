@@ -541,7 +541,7 @@ jobs:
           # report because [run] include is ignored once --cov sources are set.
           coverage_command=(
             "$COVERAGE_PYTHON" -m coverage json
-            -o "coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest.json"
+            -o "coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.stage == 'nightly' && '-nightly' || '' }}.json"
             -i
           )
           if [ -n "$COVERAGE_INCLUDE" ]; then
@@ -630,7 +630,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLATFORM: ${{ inputs.platform }}
-          ARTIFACT_NAME: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest
+          ARTIFACT_NAME: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest-nightly
         run: |
           history_file="$RUNNER_TEMP/coverage-history.json"
 
@@ -719,9 +719,10 @@ jobs:
         if: steps.aggregate.outputs.aggregated == 'true'
         uses: actions/upload-artifact@v4
         with:
-          # Keep partial aggregates out of complete-scope baselines and history.
-          name: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.coverage_comparable != 'true' && '-partial' || '' }}
-          path: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest.json
+          # Nightly includes coverage-uplift tests; ordinary PR/full runs do not.
+          # Keep those baselines separate, as well as partial-scope aggregates.
+          name: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.stage == 'nightly' && '-nightly' || '' }}${{ needs.checkout_and_config.outputs.coverage_comparable != 'true' && '-partial' || '' }}
+          path: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.stage == 'nightly' && '-nightly' || '' }}.json
           retention-days: 90
 
       - name: Upload regression verdict
@@ -754,8 +755,8 @@ jobs:
         with:
           backend_url: 'https://flagcicd.flagos.net/flagcicd/api/v1/cicd/metrics/'
           api_token: ${{ secrets.FLAGCICD_API_TOKEN }}
-          report_path: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest.json
-          job_name: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest
+          report_path: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.stage == 'nightly' && '-nightly' || '' }}.json
+          job_name: coverage-${{ inputs.platform }}-${{ matrix.device }}-pytorch-unittest${{ needs.checkout_and_config.outputs.stage == 'nightly' && '-nightly' || '' }}
           fail_on_error: 'false'
 
   platform_gate:

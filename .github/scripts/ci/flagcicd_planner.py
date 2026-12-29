@@ -807,6 +807,17 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
         group_selection["full_scope"],
         source_root=source_root,
     )
+    for execution in execution_groups:
+        adapter = execution.get("exec")
+        if adapter is None:
+            continue
+        # Full PR/branch/manual/release scope excludes coverage-uplift tests.
+        adapter["env"] = {**adapter.get("env", {}), "TE_CI_STAGE": stage_name}
+        if stage_name != "nightly":
+            adapter["ignored_test_targets"] = sorted(
+                set(adapter.get("ignored_test_targets", []))
+                | {"tests/pytorch/coverage/", "tests/plugin/coverage/"}
+            )
     platform_entries = []
     for pname in selected:
         p = platforms[pname]

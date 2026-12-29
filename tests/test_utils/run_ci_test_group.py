@@ -60,6 +60,11 @@ def _load_group() -> dict[str, Any]:
                     # fallback also keeps standalone QA off Ascend-only tests.
                     "ignore": (
                         []
+                        if os.environ.get("TE_CI_STAGE") == "nightly"
+                        else ["tests/plugin/coverage/"]
+                    )
+                    + (
+                        []
                         if os.environ.get("PLATFORM") in ("ascend", "npu")
                         else ["tests/plugin/backend/npu/"]
                     ),
