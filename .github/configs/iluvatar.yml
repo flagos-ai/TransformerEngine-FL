@@ -223,6 +223,11 @@ ignored_tests:
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-7-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-16-4096-5]
   - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-5-4096-16-4096-5]
+  # CI run 52487513910 / job 163174129417 (attempt 4, iluvatar pytorch_unit):
+  # non-deterministic mismatch in te_permute bwd / te_unpermute fwd (float16,
+  # 4096 tokens, 7 experts, topK=2, num_out_tokens=2039) on BI-V150 via Triton
+  # mask-map permutation. Reproduced with fixed seed=43 (2/10 perm_bwd fails).
+  - tests/pytorch/test_permutation.py::test_permutation_mask_map[False-2039-2-4096-7-4096-5]
   # Round 9 CI (run 51143114252, attempt 2, iluvatar job): te_permute backward
   # mismatch (float16, 4096 tokens, 7 experts, topK=2). Observed only after the
   # file-level ignore was narrowed; quarantine this exact case.
