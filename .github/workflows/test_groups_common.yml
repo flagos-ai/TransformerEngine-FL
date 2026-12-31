@@ -95,7 +95,7 @@ jobs:
 
       - name: Checkout source code
         id: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
       - name: Download test artifact
         id: artifact
         if: inputs.test_artifact_name != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.test_artifact_name }}
           path: ${{ inputs.test_artifact_path }}
@@ -201,7 +201,7 @@ jobs:
 
       - name: Download execution plan
         if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.plan_artifact }}
           path: .flagcicd-plan
@@ -233,7 +233,7 @@ jobs:
 
       - name: Upload coverage fragment
         if: ${{ !cancelled() && matrix.coverage == true }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
           name: coverage-fragment-${{ inputs.platform }}-${{ matrix.device }}-${{ matrix.name }}
@@ -244,7 +244,7 @@ jobs:
 
       - name: Upload test logs
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
           name: test-logs-${{ inputs.platform }}-${{ matrix.device }}-${{ matrix.name }}
@@ -257,7 +257,7 @@ jobs:
 
       - name: Upload group report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flagcicd-group-${{ inputs.platform }}-${{ matrix.device }}-${{ matrix.name }}
           path: group-report.json
