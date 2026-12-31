@@ -66,7 +66,7 @@ jobs:
       source_sha: ${{ steps.slice.outputs.source_sha }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
 
@@ -82,7 +82,7 @@ jobs:
 
       - name: Download execution plan
         if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.plan_artifact }}
           path: .flagcicd-plan
@@ -187,7 +187,7 @@ jobs:
           /usr/bin/git config --global --replace-all safe.directory '*'
           /usr/bin/git config --global --unset-all credential.helper 2>/dev/null || true
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         id: checkout
         with:
           ref: ${{ inputs.checkout_ref }}
@@ -216,7 +216,7 @@ jobs:
 
       - name: Download execution plan
         if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.plan_artifact }}
           path: .flagcicd-plan
@@ -254,7 +254,7 @@ jobs:
 
       - name: Upload preflight report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flagcicd-group-${{ inputs.platform }}-${{ matrix.device }}-${{ matrix.name }}
           path: group-report.json
@@ -283,7 +283,7 @@ jobs:
           /usr/bin/git config --global --unset-all credential.helper 2>/dev/null || true
 
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
           fetch-depth: 0
@@ -323,7 +323,7 @@ jobs:
           find "$artifact_dir" -maxdepth 1 -type f -print
 
       - name: Upload test artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ needs.checkout_and_config.outputs.test_artifact_name }}
           path: ${{ needs.checkout_and_config.outputs.test_artifact_path }}
@@ -407,10 +407,10 @@ jobs:
       (needs.build_test_artifact.result == 'success' || needs.build_test_artifact.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
           pattern: flagcicd-group-${{ inputs.platform }}-*
@@ -418,7 +418,7 @@ jobs:
           merge-multiple: false
       - name: Download execution plan
         if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.plan_artifact }}
           path: .flagcicd-plan
@@ -432,7 +432,7 @@ jobs:
           --reports-dir group-reports --output unit-report.json
       - name: Upload unit report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flagcicd-unit-${{ inputs.platform }}
           path: unit-report.json
@@ -490,14 +490,14 @@ jobs:
       options: --pull ${{ needs.checkout_and_config.outputs.container_pull_policy }} ${{ needs.checkout_and_config.outputs.container_options }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
           fetch-depth: 0
           set-safe-directory: true
 
       - name: Download coverage fragments
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
           pattern: coverage-fragment-${{ inputs.platform }}-${{ matrix.device }}-*
@@ -717,7 +717,7 @@ jobs:
 
       - name: Upload coverage report
         if: steps.aggregate.outputs.aggregated == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           # Nightly includes coverage-uplift tests; ordinary PR/full runs do not.
           # Keep those baselines separate, as well as partial-scope aggregates.
@@ -727,7 +727,7 @@ jobs:
 
       - name: Upload regression verdict
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true
         with:
           name: regression-verdict-${{ inputs.platform }}-${{ matrix.device }}
@@ -766,12 +766,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.checkout_ref }}
 
       - name: Download all group reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         id: download_reports
         with:
@@ -781,7 +781,7 @@ jobs:
 
       - name: Download execution plan
         if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ inputs.plan_artifact }}
           path: .flagcicd-plan
@@ -807,7 +807,7 @@ jobs:
 
       - name: Upload platform report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flagcicd-platform-${{ inputs.platform }}
           path: platform-report.json
