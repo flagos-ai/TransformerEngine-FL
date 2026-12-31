@@ -54,6 +54,20 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch. Kept vendor: musa.
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/enflame/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/iluvatar/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/kunlunxin/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/metax/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/cuda/*'
 
 # MUSA launchers keep platform-specific selection outside shared QA scripts.
 # Device budget per multi-device test job, not the host's total card count.
@@ -98,6 +112,32 @@ paths_watch:
 # MUSA capability and numerical gaps are controlled centrally. The launcher
 # always invokes these files; the selection plugin records the ignored nodes.
 ignored_tests:
+  # Audit 2026-12-22 on the running S5000 container (20261127-musa-dev image +
+  # ci/cuda-applicable-scope source tree, clean image without legacy
+  # sitecustomize hooks): none of the whole-file ignores below can be
+  # un-ignored yet. Collection/run results recorded per file:
+  # - test_cpu_offloading*.py / attention/test_attention.py / test_kv_cache.py:
+  #   collection error on hardcoded device="cuda" (aten::empty.memory_format
+  #   only exists for PrivateUse1/MUSA; CUDA backend is not compiled in).
+  # - test_checkpoint.py: 7 failed (CUDA empty.memory_format in TE module
+  #   constructors) + 4 skipped; missing pre-provisioned
+  #   artifacts/tests/pytorch/test_checkpoint files.
+  # - test_jit.py: 6 failed (torch_dynamo CUDA allocs / inductor) + 2 passed.
+  # - test_gqa.py: 20 failed (PyTorch is not linked with support for cuda).
+  # - test_numerics.py: collection error (module-level torch.cuda RNG guard).
+  # - test_sanity.py: 3563 failed + 1 passed + 1158 skipped (CUDA allocs).
+  # - test_multi_tensor.py: 1968 failed + 822 skipped; test_fusible_ops.py:
+  #   684 errors + 65 skipped; test_permutation.py: 114 failed + 172 skipped.
+  # - test_cuda_graphs.py / test_grouped_linear.py: collection error (torch
+  #   not compiled with CUDA); test_grouped_mlp.py: 601 errors + 20 skipped;
+  #   test_grouped_tensor.py: 95 failed + 27 skipped; test_qk_norm.py: 45
+  #   failed; test_cross_entropy.py: 34 failed; test_mhc.py: 195 failed.
+  # - distributed/*.py, debug/test_distributed.py, test_comm_gemm_overlap.py:
+  #   collection errors (CUDA device_count / FSDP / userbuffer APIs);
+  #   test_newton_schulz.py: 1 skipped.
+  # Restore each file only after the shared tests stop hardcoding CUDA device
+  # allocations (te_device_type()) and a targeted S5000 run passes the file.
+  #
   # The compatibility guard previously skipped these files based on the host
   # torch.cuda state. Restore after the MUSA runtime/backend paths are usable.
   - tests/pytorch/test_cpu_offloading.py

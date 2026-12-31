@@ -64,6 +64,20 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch. Kept vendor: metax.
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/enflame/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/iluvatar/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/kunlunxin/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/musa/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/cuda/*'
 
 # Device budget per multi-device test job, not the host's total card count.
 # Keep aligned with the devices exposed to the container and the test launcher.
@@ -78,6 +92,11 @@ unit_test_matrix:
     runner: script
     path: tests/plugin/backend/metax/run_unit_tests.sh
     args: [unittest]
+    # 2026-12-22/23: the unit job already ran ~83 min in round 9 (coverage step
+    # aborted early on a device illegal address); test_supp_*.py now each run
+    # in their own pytest process, adding per-file startup cost. Align with
+    # CUDA/hygon (240) instead of the 90-minute default.
+    timeout_minutes: 240
   - name: pytorch_distributed
     runner: script
     path: tests/plugin/backend/metax/run_unit_tests.sh
@@ -126,7 +145,13 @@ ignored_tests:
   # GroupedTensor: 88 cases fail with AttributeError: Operator 'splits_to_offsets_multi' not found,
   # plus 2 load_state_dict failures (test_grouped_linear_load_state_dict_*).
   - tests/pytorch/test_grouped_tensor.py
-  # FlagGems norm kernels miss the half-precision weight-gradient tolerance
+  # NOTE (2026-12-22 C550 retest, v2.17.0-metax-ci): test_cuda_graphs.py now
+  # passes cleanly (26 passed, 219 skipped, 0 failures, ~77s) twice on the
+  # C550 container, so the whole-file quarantine was removed. The remaining
+  # skips are FP8/SM-capability gates (C550 reports SM 8.0). Keep this file
+  # out of ignored_tests; if illegal memory access returns, quarantine the
+  # specific failing node instead of the whole file.
+    # FlagGems norm kernels miss the half-precision weight-gradient tolerance
   # (test_layer_norm[*dtype1*] and [*dtype2*]: 16/16 fail assert_close).
   # Note: test_rmsnorm and test_backward_add_rmsnorm passed in full retest (2026-12-02)
   # and were removed from ignored_tests.

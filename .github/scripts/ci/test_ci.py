@@ -1197,6 +1197,56 @@ class SharedPytestCommandTests(unittest.TestCase):
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 self.assertFalse(report.exists())
 
+    def test_coverage_is_nightly_only_once_and_propagates_failures(self):
+        self.root = self.root / "repo with spaces"
+        files = {
+            "tests/pytorch/coverage/test_shared case.py": "shared",
+            "tests/pytorch/coverage/test_supp_probe.py": "supplementary",
+            "tests/plugin/coverage/test_backend.py": "plugin-coverage",
+            "tests/plugin/plugin/test_normal.py": "ordinary",
+        }
+        for relative, label in files.items():
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                f"from pathlib import Path\nimport os\nassert {label == 'ordinary'} or"
+                " os.environ.get('TE_CI_STAGE') == 'nightly'\ndef test_probe():\n    with"
+                f" Path('executed.txt').open('a') as log:\n        log.write('{label}\\n')\n   "
+                f" assert not ({label == 'supplementary'} and os.environ['FAIL_COVERAGE'] == '1')\n"
+            )
+        runner = self.root / "tests/test_utils/run_ci_test_group.py"
+        runner.parent.mkdir(parents=True)
+        runner.symlink_to(self.runner)
+        self.env.update(
+            GITHUB_WORKSPACE=str(self.root),
+            TE_PATH=str(self.root),
+            QA_PYTHON_BIN=sys.executable,
+            XML_LOG_DIR=str(self.root / "logs with spaces"),
+        )
+        qa = (ROOT / "qa/L0_pytorch_unittest/test.sh").read_text()
+        command = (
+            qa.split("\npip install", 1)[0]
+            + "\nFAIL=0\ntest_fail() { FAIL=1; }\n"
+            + qa[qa.index("# Nightly-only coverage tests") :]
+        )
+        cases = [(stage, False) for stage in ("", "pr", "branch", "manual", "release", "nightly")]
+        for stage, fail in [*cases, ("nightly", True)]:
+            with self.subTest(stage=stage, fail=fail):
+                self.env.update(TE_CI_STAGE=stage, FAIL_COVERAGE="1" if fail else "0")
+                (self.root / "executed.txt").unlink(missing_ok=True)
+                result = subprocess.run(
+                    ["bash", "-c", command],
+                    cwd=self.root,
+                    env=self.env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, int(fail), result.stdout + result.stderr)
+                expected = list(files.values()) if stage == "nightly" else ["ordinary"]
+                self.assertCountEqual(
+                    (self.root / "executed.txt").read_text().splitlines(), expected
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

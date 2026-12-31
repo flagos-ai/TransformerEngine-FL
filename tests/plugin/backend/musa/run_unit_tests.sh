@@ -28,7 +28,14 @@ run_suite() {
             script="qa/L0_pytorch_debug_unittest/test.sh"
             local -x NVTE_TORCH_COMPILE=0 TORCHDYNAMO_DISABLE=1 TORCH_COMPILE_DISABLE=1
             ;;
-        unittest | pytorch | pytorch_unittest) script="qa/L0_pytorch_unittest/test.sh" ;;
+        # Same torch 2.5 + MUSA inductor as the debug suite: the coverage
+        # batch tests exercise jit lazy_compile paths and hit a musa
+        # torch._dynamo nll_loss-decomposition failure unless compile is
+        # disabled (PR #180 fourth run: 200 pytest_test_coverage failures).
+        unittest | pytorch | pytorch_unittest)
+            script="qa/L0_pytorch_unittest/test.sh"
+            local -x NVTE_TORCH_COMPILE=0 TORCHDYNAMO_DISABLE=1 TORCH_COMPILE_DISABLE=1
+            ;;
         distributed | pytorch_distributed_utils | pytorch_distributed_unittest)
             script="qa/L1_pytorch_distributed_unittest/test.sh"
             ;;

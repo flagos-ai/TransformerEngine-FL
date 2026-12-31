@@ -48,6 +48,20 @@ coverage:
   omit:
     - '*/setup.py'
     - '*/transformer_engine/plugin/core/_build_config.py'
+    # Platform-applicable scope (mirrors cuda.yml): exclude other vendors'
+    # backends from both numerator and denominator. Classification record:
+    # docs/ci-cuda-coverage-improvement-plan-v2-zh.md Appendix A. Full-source
+    # numbers are no longer produced after this switch. Kept vendor: enflame.
+    # New vendor directories MUST be registered here.
+    - '*/transformer_engine/plugin/core/backends/vendor/biren/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/hygon/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/iluvatar/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/kunlunxin/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/metax/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/musa/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/npu/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/tsingmicro/*'
+    - '*/transformer_engine/plugin/core/backends/vendor/cuda/*'
 
 # Device budget per multi-device test job, not the host's total card count.
 # Keep aligned with the devices exposed to the container and the test launcher.
@@ -110,6 +124,11 @@ ignored_tests:
   - tests/pytorch/distributed/test_parallel_cross_entropy.py
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_grouped_dbias_functions_match_native_exactly
   - tests/plugin/plugin/triton_dispatch_numerics_cases.py::test_mhc_apis_match_native_exactly
+  # The wrapper spawns a fresh process running ALL numerics cases; with the
+  # atomics-compile cases above already ignored, the process still exits
+  # non-zero for them and the wrapper fails (run 50822872448). Same quarantine
+  # as iluvatar.yml/kunlun.yml. Restore together with the cases above.
+  - tests/plugin/plugin/test_triton_dispatch_numerics.py::test_numerics_cases_pass_in_a_clean_process
   - jobs: [pytorch_unit]
     tests:
       # Quarantine complete failing families and aborted files, including their
@@ -266,8 +285,12 @@ ignored_tests:
   # reference helper still has the older arity. Restore after the image and
   # migration patch expose the same fused-SGD ABI.
   - tests/pytorch/test_fused_optimizer.py::TestFusedSGD
-  - tests/pytorch/test_hf_integration.py::test_save_and_load_hf_model
-  - tests/pytorch/test_jit.py
+  # Restored on S60 (2026-12-22, validated in the
+  # v2.17.0-enflame-ci-gems5.0.2-20261112 container against this branch):
+  # test_hf_integration.py passed (1 passed, 1 xpassed) with transformers
+  # 4.55.4 installed; test_jit.py passed 8/8 with the unittest suite's
+  # NVTE_TORCH_COMPILE=0/TORCHDYNAMO_DISABLE=1 settings (the GCU torch build
+  # has no Inductor lowering, so compile must stay disabled there).
   # Enflame vendor extension ABI mismatch: multi_tensor_compute_scale_and_scale_inv
   # rejects the arguments used by TE's scale contract. Restore after the extension
   # and image are updated together.
