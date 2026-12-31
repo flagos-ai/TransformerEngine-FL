@@ -71,7 +71,7 @@ jobs:
       approved: ${{ steps.request.outputs.approved }}
     steps:
       # Execute only the event's base-repository controller, never PR code here.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install controller dependencies
@@ -95,7 +95,7 @@ jobs:
       source_sha: ${{ steps.plan.outputs.source_sha }}
       test_level: ${{ steps.plan.outputs.test_level }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.resolve.outputs.checkout_ref }}
           fetch-depth: 0
@@ -129,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: ./.github/actions/flagcicd-gate
