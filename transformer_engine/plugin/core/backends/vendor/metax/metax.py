@@ -754,6 +754,44 @@ class MetaxBackend(TEFLBackendBase):
         math_sm_count: int,
     ) -> Optional[List[torch.Tensor]]:
         tex = self._get_tex()
+        has_bias = bool(bias) and any(t is not None and t.numel() > 0 for t in bias)
+        has_gelu = bool(pre_gelu_out) and any(t is not None and t.numel() > 0 for t in pre_gelu_out)
+        if (
+            os.environ.get("TE_METAX_FUSED_GROUPED_GEMM", "1") == "1"
+            and hasattr(tex, "grouped_gemm_list")
+            and not has_bias
+            and not has_gelu
+            and len(A) > 0
+            and len(B) == len(A)
+            and D is not None
+            and len(D) > 0
+            and isinstance(A[0], torch.Tensor)
+            and isinstance(B[0], torch.Tensor)
+            and not hasattr(A[0], "_quantizer")
+            and not hasattr(B[0], "_quantizer")
+            and A[0].dtype in (torch.bfloat16, torch.float32)
+            and B[0].dtype == A[0].dtype
+            and D[0].dtype in (torch.bfloat16, torch.float32)
+        ):
+            n = len(A)
+            active = [i for i in range(n) if A[i].numel() > 0 and B[i].numel() > 0]
+            use_single = bool(single_output and len(D) == 1)
+            if not active:
+                if not accumulate:
+                    for t in D:
+                        t.zero_()
+                return bias
+            if not use_single and not accumulate:
+                for i in range(n):
+                    if A[i].numel() == 0 or B[i].numel() == 0:
+                        D[i].zero_()
+            a_act = [B[i] if B[i].is_contiguous() else B[i].contiguous() for i in active]
+            b_act = [A[i] if A[i].is_contiguous() else A[i].contiguous() for i in active]
+            c_act = D if use_single else [D[i] for i in active]
+            tex.grouped_gemm_list(
+                a_act, b_act, c_act, bool(transb), bool(transa), use_single, bool(accumulate)
+            )
+            return bias
         D_type = tex.DType(int(D_type)) if D_type is not None else None
         bias_type = tex.DType(int(bias_type)) if bias_type is not None else None
         return tex.te_general_grouped_gemm(
