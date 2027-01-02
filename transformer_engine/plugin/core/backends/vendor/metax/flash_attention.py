@@ -6,7 +6,9 @@ from contextlib import nullcontext
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import torch
+import torch.distributed as dist
 
+from transformer_engine.plugin.core.logger_manager import get_logger
 from transformer_engine.plugin.core.ops import FlashAttentionBase
 
 
@@ -41,33 +43,45 @@ class FlashAttentionMETAX(FlashAttentionBase):
         self._metax_flash_attn = None
 
     def _ensure_metax_flash_attn(self):
-        """Lazy initialization of metax FlashAttention."""
+        """Lazy initialization of MetaX FlashAttention across legacy and vanilla TE layouts."""
         if self._metax_flash_attn is not None:
             return
 
+        # Layout 1 (legacy): MetaX TE <= 2.9 ships a renamed `transformer_engine_metax` package.
         try:
-            # Import here to avoid circular dependency issues
-            # transformer_engine_torch must be registered before this import
             from transformer_engine_metax.pytorch.attention.dot_product_attention.backends import (
-                FlashAttention as FlashAttentionMetax,
+                FlashAttention as FlashAttentionImpl,
             )
 
-            if FlashAttentionMetax is None:
+            get_logger().warning_once(
+                "[Metax] Using legacy `transformer_engine_metax` FlashAttention "
+                "is deprecated and will be removed in a future release; upgrade to MetaX TE "
+                ">= 2.13 with native TE-FL FlashAttention dispatch."
+            )
+        except ImportError:
+            # Layout 2 (vanilla): MetaX TE >= 2.13 — follow CUDA/Hygon backends and use
+            # TE-FL's native FlashAttention backed by container `flash-attn` (mcFlashAttn).
+            try:
+                from transformer_engine.pytorch.attention.dot_product_attention.backends import (
+                    FlashAttention as FlashAttentionImpl,
+                )
+            except ImportError as e:
+                raise RuntimeError(
+                    f"Failed to import metax FlashAttention: {e}. Please ensure flash-attn is"
+                    " installed and transformer_engine_torch is available."
+                ) from e
+
+        try:
+            if FlashAttentionImpl is None:
                 raise RuntimeError(
                     "FlashAttention class is None - flash-attn may not be installed correctly"
                 )
 
-            self._metax_flash_attn = FlashAttentionMetax(**self._init_params)
-
-        except ImportError as e:
-            raise RuntimeError(
-                f"Failed to import metax FlashAttention: {e}. "
-                "Please ensure flash-attn is installed and transformer_engine_torch is available."
-            )
+            self._metax_flash_attn = FlashAttentionImpl(**self._init_params)
         except Exception as e:
             raise RuntimeError(
                 f"Failed to initialize metax FlashAttention: {e}. Init params: {self._init_params}"
-            )
+            ) from e
 
     @property
     def backend_name(self) -> str:
@@ -104,6 +118,34 @@ class FlashAttentionMETAX(FlashAttentionBase):
     ) -> torch.Tensor:
         # Ensure metax flash attention is initialized
         self._ensure_metax_flash_attn()
+
+        # TE's native AttnFuncWithCPAndQKVOA2A requires num_kv_heads % cp_size == 0.
+        # For GQA models with fewer KV heads than CP ranks (e.g. 16 Q / 2 KV with CP=4),
+        # repeat K/V heads up to cp_size before the A2A exchange; autograd automatically
+        # sums gradients of the repeated copies back to the original KV heads.
+        if (
+            cp_group is not None
+            and not isinstance(cp_group, list)
+            and cp_comm_type == "a2a"
+            and isinstance(key_layer, torch.Tensor)
+            and isinstance(value_layer, torch.Tensor)
+            and "3" not in qkv_layout
+            and "2" not in qkv_layout
+            and key_layer.dim() >= 3
+            and value_layer.dim() == key_layer.dim()
+            and key_layer.shape[-2] == value_layer.shape[-2]
+        ):
+            cp_size = dist.get_world_size(cp_group)
+            kv_heads = key_layer.shape[-2]
+            if cp_size > 1 and kv_heads < cp_size:
+                if cp_size % kv_heads != 0:
+                    raise ValueError(
+                        f"cp_comm_type='a2a' requires cp_size ({cp_size}) divisible by "
+                        f"num_kv_heads ({kv_heads}) when num_kv_heads < cp_size."
+                    )
+                kv_repeat = cp_size // kv_heads
+                key_layer = key_layer.repeat_interleave(kv_repeat, dim=-2)
+                value_layer = value_layer.repeat_interleave(kv_repeat, dim=-2)
 
         return self._metax_flash_attn(
             query_layer=query_layer,
